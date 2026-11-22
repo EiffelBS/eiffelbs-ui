@@ -49,6 +49,7 @@ namespace ebs
             setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         }
 
+
         /** Fill-from-centre mode: the value arc grows symmetrically from
             the range midpoint towards the thumb instead of from the range
             start. Intended for centred ranges (formant -5..+5 semitones,
@@ -64,5 +65,41 @@ namespace ebs
             const auto& props = getProperties();
             return props.contains ("centred") && (bool) props["centred"];
         }
+
+        /** Only react to the mouse wheel when the pointer is over THIS knob.
+            JUCE's Slider accepts a wheel handed to it by an ancestor (a
+            scrolling Viewport), so a knob inside a scroll area would steal
+            the wheel even when the reader meant to scroll the page. Off by
+            default: a plain rotary behaves exactly as before. */
+        void setWheelRequiresHover (bool required) noexcept
+        {
+            wheelRequiresHover = required;
+        }
+
+        void mouseWheelMove (const juce::MouseEvent& e,
+                             const juce::MouseWheelDetails& wheel) override
+        {
+            if (wheelRequiresHover && ! isOverDial (e.position))
+            {
+                // Pass it up so a scrolling Viewport still gets the wheel.
+                juce::Component::mouseWheelMove (e, wheel);
+                return;
+            }
+            juce::Slider::mouseWheelMove (e, wheel);
+        }
+
+    private:
+        /** The visual dial is a circle centred in the bounds (see drawKnob).
+            Use the SAME radius so a pointer in the empty corner of a wide
+            knob cell does not capture a wheel meant for the sidebar scroll. */
+        bool isOverDial (juce::Point<float> position) const noexcept
+        {
+            const auto b = getLocalBounds().toFloat();
+            const float radius = juce::jmax (
+                1.0f, juce::jmin (b.getWidth(), b.getHeight()) * 0.5f - 4.0f);
+            return position.getDistanceFrom (b.getCentre()) <= radius + 2.0f;
+        }
+
+        bool wheelRequiresHover = false;
     };
 } // namespace ebs
