@@ -21,6 +21,7 @@
 
 #include <cmath>
 #include <functional>
+#include <utility>
 
 namespace ebs
 {
@@ -54,6 +55,18 @@ public:
         setBounds (wave.getLocalBounds());
         toFront (false);
     }
+
+    /** Zoom the attached waveform to a finalised zone, with the same 15%
+        padding (clamped 0.05..2 s) the pad inspector uses. Off by default;
+        a cleared zone restores the full view. The 15% is kept here in the
+        SHARED selector so every host (Take, Samples, Stem, Import) gets the
+        same framing without repeating the arithmetic. */
+    void setAutoZoomToSelection (bool shouldZoom) noexcept
+    {
+        autoZoom = shouldZoom;
+    }
+
+    bool isAutoZoomToSelection() const noexcept { return autoZoom; }
 
     void detach()
     {
@@ -319,10 +332,13 @@ public:
         if (! hasSel || endSel - startSel <= minimumSelectionSeconds())
         {
             clearSelection (false);
+            if (autoZoom && waveRef != nullptr)
+                waveRef->clearViewRange();
             if (onSelectionCleared != nullptr)
                 onSelectionCleared();
             return;
         }
+        applySelectionZoom();
         if (onSelectionChanged != nullptr)
             onSelectionChanged (startSel, endSel);
     }
@@ -330,6 +346,8 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override
     {
         clearSelection (true);
+        if (autoZoom && waveRef != nullptr)
+            waveRef->clearViewRange();
     }
 
     void mouseMove (const juce::MouseEvent& e) override
@@ -361,23 +379,51 @@ private:
 
     static constexpr double minimumSelectionSeconds() noexcept { return 0.05; }
 
+    void applySelectionZoom()
+    {
+        if (! autoZoom || waveRef == nullptr || ! hasSel)
+            return;
+        const double span = endSel - startSel;
+        if (span <= 0.0)
+            return;
+        const double pad = juce::jlimit (0.05, 2.0, span * 0.15);
+        waveRef->setViewRange (juce::jmax (0.0, startSel - pad),
+                               juce::jmin (totalSec, endSel + pad));
+    }
+
     double secondsAt (float x) const noexcept
     {
         if (getWidth() <= 0)
             return 0.0;
-        return juce::jlimit (0.0, totalSec,
-                             (double) x / (double) getWidth() * totalSec);
+        const auto range = viewRange();
+        return juce::jlimit (range.first, range.second,
+                             range.first + (double) x / (double) getWidth()
+                                            * (range.second - range.first));
     }
 
     float xFor (double seconds) const noexcept
     {
-        if (totalSec <= 0.0)
+        const auto range = viewRange();
+        if (range.second <= range.first)
             return 0.0f;
-        return (float) ((double) getWidth() * juce::jlimit (0.0, totalSec, seconds)
-                        / totalSec);
+        const double frac = juce::jlimit (0.0, 1.0,
+            (seconds - range.first) / (range.second - range.first));
+        return (float) ((double) getWidth() * frac);
+    }
+
+    /** The seconds the visible waveform spans. With an auto-zoom applied the
+        selector must map gestures to the VIEW, not the whole file, or the band
+        drifts away from the trace after a zoom. */
+    std::pair<double, double> viewRange() const noexcept
+    {
+        if (waveRef != nullptr && waveRef->hasViewRange())
+            return { waveRef->viewStartSeconds(),
+                     waveRef->viewEndSeconds() };
+        return { 0.0, totalSec };
     }
 
     ebs::Waveform* waveRef = nullptr;
+    bool autoZoom = false;
     double totalSec = 0.0;
     double startSel = 0.0;
     double endSel = 0.0;

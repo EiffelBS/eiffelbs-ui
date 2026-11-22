@@ -302,6 +302,22 @@ namespace ebs
 
         bool isReversed() const noexcept { return reversed; }
 
+        // === Selection zoom ==================================================
+        /** Zoom the view to a user selection when the gesture ENDS. Off by
+            default: hosts that need the whole file in view keep the current
+            behaviour. When on, a cleared selection restores the full view.
+            This is the same padding the pad inspector uses: 15% of the span,
+            clamped to 0.05..2 s so a tiny zone still has visible context. */
+        void setAutoZoomToSelection (bool shouldZoom)
+        {
+            autoZoomToSelection = shouldZoom;
+        }
+
+        bool isAutoZoomToSelection() const noexcept
+        {
+            return autoZoomToSelection;
+        }
+
         // === View range =====================================================
         /** Show only [start, end] of the file, in seconds. A host that zooms
             to a selected zone uses this; the selection itself is still stored
@@ -399,6 +415,8 @@ namespace ebs
             if (! selection)
                 return;
             selection = {};
+            if (autoZoomToSelection)
+                clearViewRange();
             updateSelectionBounds();
             repaint();
             if (onSelectionChanged != nullptr)
@@ -676,6 +694,19 @@ namespace ebs
         }
 
     private:
+        void applySelectionZoom()
+        {
+            if (! autoZoomToSelection || ! selection)
+                return;
+            const double total = totalSeconds();
+            const double span = selection->second - selection->first;
+            if (total <= 0.0 || span <= 0.0)
+                return;
+            const double pad = juce::jlimit (0.05, 2.0, span * 0.15);
+            setViewRange (juce::jmax (0.0, selection->first - pad),
+                          juce::jmin (total, selection->second + pad));
+        }
+
         void drawEnvelopeTrace (juce::Graphics& g, juce::Rectangle<int> area,
                                 juce::Colour colour, bool played)
         {
@@ -843,6 +874,7 @@ namespace ebs
                 if (selection
                     && selection->second > selection->first + 1.0e-4)
                 {
+                    applySelectionZoom();
                     if (onSelectionChanged != nullptr)
                         onSelectionChanged (selection->first,
                                             selection->second);
@@ -860,6 +892,7 @@ namespace ebs
             }
             if (what == Drag::move || what == Drag::resize)
             {
+                applySelectionZoom();
                 if (onSelectionChanged != nullptr)
                     onSelectionChanged (selection->first, selection->second);
             }
@@ -960,6 +993,7 @@ namespace ebs
         double visibleStartSec = 0.0;
         double visibleEndSec = 0.0;
         bool reversed = false;
+        bool autoZoomToSelection = false;
         std::function<float (double)> gainEnvelope;
         float baseGain = 1.0f;
         juce::Image envelopeImage;
