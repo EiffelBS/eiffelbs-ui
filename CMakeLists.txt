@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.84.7 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.84.8 LANGUAGES C CXX)
+
+# v0.84.8: LyricRoll (include/eiffelbs/LyricRoll.h) - a reusable note + syllable
+# roll with a pitch/time editor view, an inline syllable editor and a compact
+# syllable-strip preview. Host-agnostic: notes carry host ids, seconds, a MIDI
+# pitch, a syllable and an optional phoneme; no host types, no engine, no I/O.
 
 # v0.84.4: PillTabBar measures a text-only tab without the icon column and
 # centres its label; the last tab no longer overflows its track.

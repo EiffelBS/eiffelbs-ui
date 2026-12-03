@@ -71,3 +71,4 @@
 #include "eiffelbs/TokenField.h"
 #include "eiffelbs/TextReadability.h"
 #include "eiffelbs/WrappedText.h"
+#include "eiffelbs/LyricRoll.h"

@@ -37,6 +37,8 @@
 #include <cmath>
 #include <cstdio>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -4796,6 +4798,89 @@ int main()
             w.setDragXForTest (123.75f);
             check (std::abs (w.dragXForTest() - 123.75f) < 1.0e-4f,
                    "a waveform drag keeps its sub-pixel anchor, so the edge tracks the pointer");
+        }
+
+        // v0.84.8 LyricRoll: a reusable note + syllable roll. The mapping is
+        // the contract a host uses to place popovers, so it is checked on the
+        // VALUES, and both views must actually paint the same notes.
+        {
+            ebs::LyricRoll roll;
+            roll.setBounds (0, 0, 360, 180);
+            roll.setTotalSeconds (3.0);
+            roll.setPitchRange (60, 72);
+
+            const auto empty = renderToImage (360, 180, [&] (juce::Graphics& g)
+                { roll.setBounds (0, 0, 360, 180); roll.paint (g); });
+
+            std::vector<ebs::LyricRoll::Note> notes;
+            for (const auto& in : { std::make_pair (68, "who"),
+                                    std::make_pair (67, "says"),
+                                    std::make_pair (65, "not") })
+            {
+                ebs::LyricRoll::Note n;
+                n.id = (int) notes.size() + 1;
+                n.pitch = in.first;
+                n.syllable = in.second;
+                n.phoneme = "en_X";
+                n.startSec = 0.2 + (double) notes.size() * 0.8;
+                n.lengthSec = 0.6;
+                notes.push_back (n);
+            }
+            roll.setNotes (notes);
+            check (roll.getNotes().size() == 3 && roll.nextNoteId() == 4,
+                   "the roll keeps the notes and mints the next host id");
+
+            const double sec = roll.secondsAtX (roll.xAtSeconds (1.5));
+            check (std::abs (sec - 1.5) < 1.0e-6,
+                   "seconds and pixels round-trip to the same time");
+            check (roll.pitchAtY (roll.yAtPitch (67)) == 67,
+                   "pitch and rows round-trip to the same semitone");
+            check (roll.noteIndexAt (roll.noteBounds (2).getCentre()) == 1,
+                   "the hit test finds the note under its own centre");
+            check (roll.noteBounds (99).isEmpty(),
+                   "an unknown id has no bounds instead of a bogus rectangle");
+
+            roll.setSelectedId (2);
+            check (roll.getSelectedId() == 2,
+                   "selection is by host id, not by vector position");
+
+            const auto withNotes = renderToImage (360, 180, [&] (juce::Graphics& g)
+                { roll.paint (g); });
+            int changed = 0;
+            for (int y = 0; y < 180; ++y)
+                for (int x = 0; x < 360; ++x)
+                    if (empty.getPixelAt (x, y) != withNotes.getPixelAt (x, y))
+                        ++changed;
+            check (changed > 200, "notes and syllables paint visible ink on the grid");
+
+            // The compact view is the clip preview: same notes, no grid, but
+            // the syllable cells still occupy their proportional time spans.
+            roll.setMode (ebs::LyricRoll::Mode::SyllableStrip);
+            const auto strip = renderToImage (360, 180, [&] (juce::Graphics& g)
+                { roll.paint (g); });
+            changed = 0;
+            for (int y = 0; y < 180; ++y)
+                for (int x = 0; x < 360; ++x)
+                    if (withNotes.getPixelAt (x, y) != strip.getPixelAt (x, y))
+                        ++changed;
+            check (changed > 200, "the syllable-strip preview paints its own cells");
+            check (roll.noteBounds (2).getWidth() > 0
+                   && roll.noteBounds (2).getWidth() <= 360,
+                   "a preview cell keeps a positive on-screen width");
+
+            roll.setReadOnly (true);
+            check (roll.isReadOnly(), "read-only is a host-settable contract");
+
+            auto receiptFile = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                   .getChildFile ("eiffelbs-ui-lyricroll-smoke.png");
+            if (auto out = receiptFile.createOutputStream())
+            {
+                juce::PNGImageFormat().writeImageToStream (strip, *out);
+                out->flush();
+            }
+            std::printf ("[INFO] LyricRoll receipt: %s (%d bytes)\n",
+                         receiptFile.getFullPathName().toRawUTF8(),
+                         (int) receiptFile.getSize());
         }
 
     std::printf ("\neiffelbs-ui smoke: %s (%d failure%s)\n",
