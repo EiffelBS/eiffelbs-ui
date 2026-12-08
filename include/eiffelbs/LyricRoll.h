@@ -67,7 +67,8 @@ public:
     {
         setTooltip ("Click a note to select, drag to move it, drag its right"
                     " edge to resize, double-click to edit its syllable."
-                    " Double-click empty space to add a note, Delete to remove.");
+                    " Double-click empty space to add a note, Delete to remove."
+                    " T cycles the selected note's type: lyric, slur, rest.");
         setMouseCursor (juce::MouseCursor::CrosshairCursor);
     }
 
@@ -123,6 +124,23 @@ public:
         repaint();
     }
     bool isReadOnly() const noexcept { return readOnly_; }
+
+    /** Cycle the selected note's upstream type 2 (lyric) -> 3 (slur) ->
+        1 (rest) -> 2. Hosts can also bind this to their own control; the
+        component itself binds T so the gesture exists in every consumer. */
+    void cycleSelectedNoteType()
+    {
+        if (readOnly_ || selectedId_ == 0)
+            return;
+        auto* note = findMutable (selectedId_);
+        if (note == nullptr)
+            return;
+        note->noteType = note->noteType == 2 ? 3
+                       : note->noteType == 3 ? 1 : 2;
+        if (onNoteChanged)
+            onNoteChanged (*note);
+        repaint();
+    }
 
     void setSelectedId (int id) noexcept
     {
@@ -450,6 +468,12 @@ public:
             repaint();
             return true;
         }
+        if (key == juce::KeyPress ('T')
+            || key == juce::KeyPress ('t'))
+        {
+            cycleSelectedNoteType();
+            return true;
+        }
         return false;
     }
 
@@ -494,6 +518,14 @@ private:
         return nullptr;
     }
 
+    Note* findMutable (int id) noexcept
+    {
+        for (auto& note : notes_)
+            if (note.id == id)
+                return &note;
+        return nullptr;
+    }
+
     void commitEditor (juce::TextEditor& editor)
     {
         if (editedIndex_ >= 0 && editedIndex_ < (int) notes_.size())
@@ -525,11 +557,18 @@ private:
             return;
         const bool selected = note.id == selectedId_;
         const bool rest = note.noteType == 1;
+        const bool slur = note.noteType == 3;
+        // A slur is the SAME syllable on a new pitch: amber so it reads as
+        // "continues here", not as a new lyric and not as a rest.
+        const auto fill = rest ? ebs::vizBg()
+                         : slur ? ebs::warning().withAlpha (0.55f)
+                         : (selected ? ebs::accent() : ebs::accentSoft());
+        const auto edge = slur ? ebs::warning()
+                         : (selected ? ebs::text() : ebs::accent());
 
-        g.setColour (rest ? ebs::vizBg()
-                          : (selected ? ebs::accent() : ebs::accentSoft()));
+        g.setColour (fill);
         g.fillRect (bounds);
-        g.setColour (selected ? ebs::text() : ebs::accent());
+        g.setColour (edge);
         g.drawRect (bounds, 1);
         if (drag_.resizeEdge && selected)
         {

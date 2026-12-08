@@ -4868,7 +4868,35 @@ int main()
                    && roll.noteBounds (2).getWidth() <= 360,
                    "a preview cell keeps a positive on-screen width");
 
+            // v0.84.9: the host convention (1 rest / 2 lyric / 3 slur) is now
+            // editable from the component and the slur has its own ink.
+            roll.setMode (ebs::LyricRoll::Mode::PianoRoll);
+            roll.setSelectedId (2);
+            const auto unchanged = renderToImage (360, 180, [&] (juce::Graphics& g)
+                { roll.paint (g); });
+            roll.cycleSelectedNoteType();
+            check (roll.getNotes()[1].noteType == 3,
+                   "cycling a selected lyric note produces a slur");
+            const auto asSlur = renderToImage (360, 180, [&] (juce::Graphics& g)
+                { roll.paint (g); });
+            int slurPixels = 0;
+            for (int y = 0; y < 180; ++y)
+                for (int x = 0; x < 360; ++x)
+                    if (unchanged.getPixelAt (x, y) != asSlur.getPixelAt (x, y))
+                        ++slurPixels;
+            check (slurPixels > 40,
+                   "a slur paints differently from an ordinary lyric note");
+            roll.cycleSelectedNoteType();
+            check (roll.getNotes()[1].noteType == 1,
+                   "the second cycle produces a rest");
+            roll.cycleSelectedNoteType();
+            check (roll.getNotes()[1].noteType == 2,
+                   "the third cycle returns to a lyric note");
             roll.setReadOnly (true);
+            const int beforeLocked = roll.getNotes()[1].noteType;
+            roll.cycleSelectedNoteType();
+            check (roll.getNotes()[1].noteType == beforeLocked,
+                   "a read-only roll refuses to change note types");
             check (roll.isReadOnly(), "read-only is a host-settable contract");
 
             auto receiptFile = juce::File::getSpecialLocation (juce::File::tempDirectory)

@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.84.8 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.84.9 LANGUAGES C CXX)
+
+# v0.84.9: LyricRoll notes can cycle their upstream type (2 lyric -> 3 slur ->
+# 1 rest) with T or the new cycleSelectedNoteType() host hook, and a slur now
+# has its own amber ink so a continued syllable reads differently from a new
+# lyric. The rest colour is unchanged.
 
 # v0.84.8: LyricRoll (include/eiffelbs/LyricRoll.h) - a reusable note + syllable
 # roll with a pitch/time editor view, an inline syllable editor and a compact
