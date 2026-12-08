@@ -291,16 +291,18 @@ public:
             const juce::Rectangle<float> key (
                 x, (float) keyboard_.getY(), w * 0.6f,
                 (float) keyboard_.getHeight() * 0.62f);
-            g.setColour (juce::Colour (0xff1a1a1a));
-            g.fillRoundedRectangle (key, 2.0f);
+            // In the small preview an in-scale BLACK key is filled blue: at
+            // this size a 4 px sliver reads as noise, not as information.
             int offset = whites[i] + 1 - root;
             if (offset < 0) offset += 12;
-            if (std::find (steps.begin(), steps.end(), offset) != steps.end())
+            const bool in = std::find (steps.begin(), steps.end(), offset)
+                            != steps.end();
+            g.setColour (in ? inScale : juce::Colour (0xff1a1a1a));
+            g.fillRoundedRectangle (key, 2.0f);
+            if (in)
             {
-                g.setColour (inScale);
-                g.fillRect (key.withX (key.getRight() - 4.0f)
-                                .withWidth (4.0f)
-                                .withHeight (key.getHeight() - 2.0f));
+                g.setColour (juce::Colour (0xff333333));
+                g.drawRoundedRectangle (key, 2.0f, 1.0f);
             }
         }
     }

@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.87.0 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.88.0 LANGUAGES C CXX)
+
+# v0.88.0: LyricRoll::Note carries `unresolved`, painted as an error cell so a
+# host can flag a word or phoneme it could not resolve. The scale preview fills
+# an in-scale BLACK key blue instead of a 4 px sliver.
 
 # v0.87.0: the vertical piano is drawn HIGH PITCH ON TOP (it was upside down
 # relative to the note grid) and follows OpenVoxTuner's key model: white keys

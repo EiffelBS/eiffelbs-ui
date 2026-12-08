@@ -60,6 +60,10 @@ public:
         juce::String syllable;
         juce::String phoneme;       // shown dim under the syllable, optional
         int noteType = 2;           // 1 rest, 2 lyric, 3 slur - host convention
+        /** Host-owned flag: this note carries no usable value (an unknown
+            word, a phoneme the engine cannot resolve). Painted as an error so
+            a broken cell is visible before a render is attempted. */
+        bool unresolved = false;
     };
 
     enum class Mode { PianoRoll, SyllableStrip };
@@ -595,10 +599,15 @@ private:
         const bool slur = note.noteType == 3;
         // A slur is the SAME syllable on a new pitch: amber so it reads as
         // "continues here", not as a new lyric and not as a rest.
-        const auto fill = rest ? ebs::vizBg()
+        // `unresolved` is the host saying "this cell has no valid value yet"
+        // (an unknown word, a missing phoneme). It outranks the other states
+        // so a broken cell can never hide behind a slur or a selection.
+        const auto fill = note.unresolved ? ebs::danger().withAlpha (0.55f)
+                         : rest ? ebs::vizBg()
                          : slur ? ebs::warning().withAlpha (0.55f)
                          : (selected ? ebs::accent() : ebs::accentSoft());
-        const auto edge = slur ? ebs::warning()
+        const auto edge = note.unresolved ? ebs::danger()
+                         : slur ? ebs::warning()
                          : (selected ? ebs::text() : ebs::accent());
 
         g.setColour (fill);
