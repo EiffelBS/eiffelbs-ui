@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.86.4 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.87.0 LANGUAGES C CXX)
+
+# v0.87.0: the vertical piano is drawn HIGH PITCH ON TOP (it was upside down
+# relative to the note grid) and follows OpenVoxTuner's key model: white keys
+# own half the gap to each neighbour, black keys sit on the boundary with a
+# shadow, the in-scale cue is one continuous strip on the right edge, and the
+# scale selector lays its combos out adaptively so they are never crushed.
 
 # v0.86.4: taller scale-preview keyboard, note labels from 8 px key height.
 

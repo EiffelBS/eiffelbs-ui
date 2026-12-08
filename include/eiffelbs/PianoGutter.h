@@ -90,36 +90,44 @@ public:
         const float bottom = (float) area.getBottom();
         const double step = juce::jmax (1.0, rowH);
 
-        juce::Array<int> whites;
-        juce::Array<float> centres;
+        // HIGH pitch on TOP, exactly like the grid and like OpenVoxTuner's
+        // midiToY (height * (1 - t), t = 1 at the highest note). Getting this
+        // backwards painted the keyboard upside down relative to the notes.
+        const auto centreY = [&] (int pitch)
+        {
+            return (float) (top + (high - pitch) * step + step * 0.5);
+        };
+
+        juce::Array<int> whites;      // descending pitch: whites[0] is highest
         for (int pitch = high; pitch >= low; --pitch)
             if (! isBlack (pitch))
-            {
                 whites.add (pitch);
-                centres.add ((float) (top + (pitch - low) * step + step * 0.5));
-            }
         juce::Array<juce::Rectangle<float>> whiteRects;
         juce::HashMap<int, int> whiteIndex;
         for (int i = 0; i < whites.size(); ++i)
         {
-            const float mid = centres.getUnchecked (i);
+            const float mid = centreY (whites.getUnchecked (i));
+            // A white key owns half the gap to each neighbouring white key,
+            // which is exactly OpenVoxTuner's "equal cell per white key".
             const float y0 = i == 0 ? top
-                : 0.5f * (centres.getUnchecked (i - 1) + mid);
+                : 0.5f * (centreY (whites[i - 1]) + mid);
             const float y1 = i == whites.size() - 1 ? bottom
-                : 0.5f * (mid + centres.getUnchecked (i + 1));
+                : 0.5f * (mid + centreY (whites[i + 1]));
             const juce::Rectangle<float> rect (
-                (float) area.getX(), y0, whiteW, juce::jmax (1.0f, y1 - y0));
+                (float) area.getX(), y0, whiteW - 5.0f,
+                juce::jmax (1.0f, y1 - y0));
             whiteIndex.set (whites.getUnchecked (i), i);
             whiteRects.add (rect);
             g.setColour (whiteKey);
             g.fillRect (rect);
+            // OpenVoxTuner's scale cue: one continuous blue strip down the
+            // RIGHT edge of the keyboard, drawn for in-scale keys only.
             if (isInScale (whites.getUnchecked (i)))
             {
-                // Same cue as OpenVoxTuner: a blue band at the RIGHT edge of
-                // the key, not a thin line hidden under the black keys.
-                g.setColour (inScale.withAlpha (0.85f));
-                g.fillRect (rect.withX (rect.getRight() - 5.0f)
-                                .withWidth (5.0f));
+                g.setColour (inScale);
+                g.fillRect (juce::Rectangle<float> (
+                    (float) area.getRight() - 5.0f, rect.getY(), 5.0f,
+                    rect.getHeight()));
             }
             g.setColour (border);
             g.drawRect (rect, 1.0f);
@@ -135,7 +143,7 @@ public:
                 g.drawText (label,
                     rect.getX() + 1.0f,
                     rect.getY() + rect.getHeight() * 0.5f - 7.0f,
-                    whiteW - 8.0f, 14.0f, juce::Justification::centredRight);
+                    whiteW - 13.0f, 14.0f, juce::Justification::centredRight);
             }
         }
         for (int pitch = high; pitch >= low; --pitch)
@@ -234,11 +242,17 @@ public:
     void resized() override
     {
         auto area = getLocalBounds();
-        keyboard_ = area.removeFromBottom (24).reduced (2, 1);
-        rootBox.setBounds (area.removeFromLeft (juce::jmax (40, area.getWidth() / 3))
-                               .reduced (0, 2));
+        // The preview only takes the room it needs; the combos always keep a
+        // real row, so a host that gives this control 50 px still shows text.
+        const int comboRow = area.getHeight() >= 66 ? 30
+                           : juce::jmax (18, area.getHeight() - 26);
+        auto bottom = area.removeFromBottom (juce::jmax (
+            0, area.getHeight() - comboRow));
+        keyboard_ = bottom.reduced (2, 1);
+        rootBox.setBounds (area.removeFromLeft (
+            juce::jmax (44, area.getWidth() / 3)).reduced (0, 1));
         area.removeFromLeft (4);
-        scaleBox.setBounds (area.reduced (0, 2));
+        scaleBox.setBounds (area.reduced (0, 1));
     }
 
     /** The one-octave preview from the OVT scale widget: white keys, shorter

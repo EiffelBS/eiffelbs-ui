@@ -4913,7 +4913,46 @@ int main()
             roll.setScale (0, {});
             roll.setPianoVisible (true);
 
+            // Visual receipt: the sticky gutter and the selector at the sizes
+            // the singing panel uses. Written to %TEMP% so a human (or the
+            // agent) can LOOK at them instead of inferring from a screenshot.
+            {
+                ebs::PianoGutter gutter;
+                gutter.setBounds (0, 0, 52, 400);
+                gutter.setPitchRange (48, 72);
+                gutter.setScale (0, { 0, 2, 4, 5, 7, 9, 11 });
+                const auto gutterImg = renderToImage (52, 400,
+                    [&] (juce::Graphics& g) { gutter.paint (g); });
+                const auto f = juce::File::getSpecialLocation (
+                                   juce::File::tempDirectory)
+                                   .getChildFile ("eiffelbs-piano-gutter.png");
+                if (auto out = f.createOutputStream())
+                    juce::PNGImageFormat().writeImageToStream (gutterImg, *out);
+                std::printf ("[INFO] piano gutter receipt: %s\n",
+                             f.getFullPathName().toRawUTF8());
+            }
+
             ebs::ScaleSelector selector;
+            selector.setBounds (0, 0, 260, 94);   // the singing panel's lane
+            selector.resized();
+            const auto selImg = renderToImage (260, 94,
+                [&] (juce::Graphics& g)
+                {
+                    // paintEntireComponent so the combo children are included:
+                    // the receipt must show what the user actually sees.
+                    selector.paintEntireComponent (g, true);
+                });
+            {
+                const auto f = juce::File::getSpecialLocation (
+                                   juce::File::tempDirectory)
+                                   .getChildFile ("eiffelbs-scale-selector.png");
+                if (auto out = f.createOutputStream())
+                    juce::PNGImageFormat().writeImageToStream (selImg, *out);
+                std::printf ("[INFO] scale selector receipt: %s (%dx%d, %d bytes)\n",
+                             f.getFullPathName().toRawUTF8(),
+                             selImg.getWidth(), selImg.getHeight(),
+                             (int) f.getSize());
+            }
             selector.setRoot (2);
             selector.setScaleName ("Natural Minor");
             check (selector.getRootPc() == 2
