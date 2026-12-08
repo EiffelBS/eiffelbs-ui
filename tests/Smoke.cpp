@@ -4919,6 +4919,21 @@ int main()
             check (selector.getRootPc() == 2
                    && selector.getIntervals().size() == 7,
                    "the shared scale selector reports root and intervals");
+            selector.setBounds (0, 0, 230, 60);
+            selector.resized();
+            const auto selectorImage = renderToImage (230, 60,
+                [&] (juce::Graphics& g) { selector.paint (g); });
+            int keyPixels = 0;
+            for (int y = 38; y < 60; ++y)
+                for (int x = 0; x < 230; ++x)
+                {
+                    const auto c = selectorImage.getPixelAt (x, y);
+                    if ((c.getBlue() > 120 || c.getRed() > 120)
+                        && c.getAlpha() > 0)
+                        ++keyPixels;
+                }
+            check (keyPixels > 500,
+                   "the selector previews white/blue scale keys, not just black ones");
 
             roll.setReadOnly (true);
             const int beforeLocked = roll.getNotes()[1].noteType;

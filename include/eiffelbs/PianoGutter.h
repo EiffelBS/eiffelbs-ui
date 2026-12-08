@@ -64,7 +64,7 @@ public:
         const juce::Colour blackKey (0xff1a1a1a);
         const juce::Colour border (0xff333333);
         const juce::Colour text (0xff000000);
-        const juce::Colour inScale (0x1a9af0);
+        const juce::Colour inScale (0xff1a9af0);   // ARGB: alpha must be FF
         static const char* names[12] = {
             "C", "C#", "D", "D#", "E", "F",
             "F#", "G", "G#", "A", "A#", "B" };
@@ -229,6 +229,7 @@ public:
         return scaleFor (scaleBox.getText()).steps;
     }
     juce::String getScaleName() const { return scaleBox.getText(); }
+    juce::Rectangle<int> previewBounds() const noexcept { return keyboard_; }
 
     void resized() override
     {
@@ -249,7 +250,7 @@ public:
             return;
         const auto root = getRootPc();
         const auto steps = getIntervals();
-        const juce::Colour inScale (0x1a9af0);
+        const juce::Colour inScale (0xff1a9af0);   // ARGB: alpha must be FF
         const int whites[7] = { 0, 2, 4, 5, 7, 9, 11 };
         const float w = (float) keyboard_.getWidth() / 7.0f;
         for (int i = 0; i < 7; ++i)

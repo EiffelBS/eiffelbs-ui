@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.86.2 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.86.3 LANGUAGES C CXX)
+
+# v0.86.3: fix the scale-preview colours: the blue was declared with a zero
+# alpha byte, so every in-scale key was painted fully transparent.
 
 # v0.86.2: the scale preview paints OVT's blue/grey full keys, and vertical
 # piano note labels appear from 14 px of key height.
