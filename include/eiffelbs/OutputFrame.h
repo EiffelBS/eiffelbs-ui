@@ -56,6 +56,14 @@ public:
 
     explicit OutputFrame (Bindings b);
 
+    /** Zoom the waveform onto the selected zone while a zone exists, and
+        restore the whole file when it is cleared. The selector already knows
+        how; a host that wants the behaviour has to ask for it. */
+    void setAutoZoomToSelection (bool shouldZoom)
+    {
+        selector.setAutoZoomToSelection (shouldZoom);
+    }
+
     void setAudio (const juce::File& wav);
     void setEnhancedFile (const juce::File& wav);
     /** The primary action's label ("Add to Takes" / "Add to Sample Library"). */

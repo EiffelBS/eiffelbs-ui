@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.88.0 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.88.1 LANGUAGES C CXX)
+
+# v0.88.1: OutputFrame can forward setAutoZoomToSelection to its zone
+# selector, so a host whose output frame is a trimming surface gets the
+# zoom-on-selection the standalone WaveformRegionSelector already had.
 
 # v0.88.0: LyricRoll::Note carries `unresolved`, painted as an error cell so a
 # host can flag a word or phoneme it could not resolve. The scale preview fills
