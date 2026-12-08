@@ -298,7 +298,7 @@ public:
         // without a separate key-signature concept in this component.
         const int rows = highPitch_ - lowPitch_ + 1;
         const double rowH = rows > 0 ? (double) grid.getHeight() / (double) rows : 1.0;
-        drawPianoKeys (g, rowH);
+        drawPianoKeys (g, grid, rowH);
         g.setColour (ebs::grid());
         for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
         {
@@ -545,36 +545,96 @@ private:
         repaint();
     }
 
-    /** A vertical piano gutter: one key per semitone row, white and black
-        keys following the 12-tone layout. It is painted from the same pitch
-        range as the grid, so a key always lines up with its semitone row. */
-    void drawPianoKeys (juce::Graphics& g, double rowH) const
+    /** Vertical piano gutter. The geometry is the one OpenVoxTuner's
+        PianoKeyboard uses: white keys share the space between neighbouring
+        white-key centres, black keys are shorter rounded shapes centred on
+        the boundary, drawn on top with a shadow. Fixed viz colours keep the
+        keys identical in both app themes. */
+    void drawPianoKeys (juce::Graphics& g, const juce::Rectangle<int>& grid,
+                        double rowH) const
     {
-        const auto h = juce::jmax (2.0, rowH);
-        const juce::Colour whiteKey (0xffd8d8dc);
-        const juce::Colour blackKey (0xff303036);
-        const juce::Colour edge (0xff7a7a82);
-        for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
+        const juce::Colour whiteKey (0xffffffff);
+        const juce::Colour blackKey (0xff1a1a1a);
+        const juce::Colour border (0xff333333);
+        const juce::Colour text (0xff000000);
+        static const char* names[12] = {
+            "C", "C#", "D", "D#", "E", "F",
+            "F#", "G", "G#", "A", "A#", "B" };
+        const auto isBlack = [] (int pitch)
         {
-            const int y = yAtPitch (pitch);
             const int pc = ((pitch % 12) + 12) % 12;
-            const bool black = pc == 1 || pc == 3 || pc == 6
-                            || pc == 8 || pc == 10;
-            g.setColour (black ? blackKey : whiteKey);
-            g.fillRect (juce::Rectangle<int> (
-                0, y + 1, gutterWidth - (black ? 10 : 4),
-                (int) h - 1));
-            g.setColour (edge);
-            g.drawHorizontalLine (y + (int) h, 0, gutterWidth - 1);
-            if (pc == 0)
+            return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+        };
+        const float whiteW = (float) gutterWidth;
+        const float blackW = whiteW * 0.65f;
+        const float top = (float) grid.getY();
+        const float bottom = (float) grid.getBottom();
+
+        juce::Array<int> whites;
+        juce::Array<float> centres;
+        for (int pitch = highPitch_; pitch >= lowPitch_; --pitch)
+            if (! isBlack (pitch))
             {
-                g.setColour (juce::Colour (0xff1b1b20));
-                g.setFont (ebs::fontHint().withHeight (
-                    juce::jmax (8.0f, ebs::fontHint().getHeight() - 2.0f)));
-                g.drawText (juce::String (pitch / 12 - 1) + "C",
-                    1, y + 1, gutterWidth - 12, (int) h - 2,
-                    juce::Justification::centredLeft);
+                whites.add (pitch);
+                centres.add ((float) (yAtPitch (pitch) + rowH * 0.5));
             }
+        juce::Array<juce::Rectangle<float>> whiteRects;
+        juce::HashMap<int, int> whiteIndex;
+        for (int i = 0; i < whites.size(); ++i)
+        {
+            const float mid = centres.getUnchecked (i);
+            const float y0 = i == 0 ? top
+                : 0.5f * (centres.getUnchecked (i - 1) + mid);
+            const float y1 = i == whites.size() - 1 ? bottom
+                : 0.5f * (mid + centres.getUnchecked (i + 1));
+            const juce::Rectangle<float> rect (
+                0.0f, y0, whiteW, juce::jmax (1.0f, y1 - y0));
+            whiteIndex.set (whites.getUnchecked (i), i);
+            whiteRects.add (rect);
+            g.setColour (whiteKey);
+            g.fillRect (rect);
+            g.setColour (border);
+            g.drawRect (rect, 1.0f);
+            if (rect.getHeight() >= 20.0f)
+            {
+                const int pitch = whites.getUnchecked (i);
+                const int pc = ((pitch % 12) + 12) % 12;
+                const juce::String label = pc == 0
+                    ? juce::String (names[pc]) + " " + juce::String (pitch / 12 - 1)
+                    : juce::String (names[pc]);
+                g.setColour (text.withAlpha (0.8f));
+                g.setFont (ebs::fontHint());
+                g.drawText (label,
+                    1.0f, rect.getY() + rect.getHeight() * 0.5f - 7.0f,
+                    whiteW - 8.0f, 14.0f, juce::Justification::centredRight);
+            }
+        }
+
+        for (int pitch = highPitch_; pitch >= lowPitch_; --pitch)
+        {
+            if (! isBlack (pitch)) continue;
+            int above = pitch + 1;
+            while (above <= highPitch_ && isBlack (above)) ++above;
+            int below = pitch - 1;
+            while (below >= lowPitch_ && isBlack (below)) --below;
+            if (! whiteIndex.contains (above) || ! whiteIndex.contains (below))
+                continue;
+            const auto& upper = whiteRects.getUnchecked (whiteIndex[above]);
+            const auto& lower = whiteRects.getUnchecked (whiteIndex[below]);
+            float keyH = juce::jmin (upper.getHeight(), lower.getHeight()) * 0.65f;
+            keyH = juce::jmax (2.0f, keyH);
+            float keyTop = lower.getY() - keyH * 0.5f;
+            keyTop = juce::jlimit (top, bottom - keyH, keyTop);
+            const juce::Rectangle<float> rect (0.0f, keyTop, blackW, keyH);
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.fillRect (rect.translated (2.0f, 2.0f));
+            juce::ColourGradient grad (blackKey.brighter (0.2f), 0.0f, keyTop,
+                                       blackKey.darker (0.3f), blackW, keyTop,
+                                       false);
+            g.setGradientFill (grad);
+            g.fillRoundedRectangle (rect, 2.0f);
+            g.setColour (border.darker());
+            g.drawRoundedRectangle (rect, 2.0f, 1.0f);
         }
     }
 

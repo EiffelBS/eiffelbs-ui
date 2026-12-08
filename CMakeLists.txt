@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.85.0 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.85.1 LANGUAGES C CXX)
+
+# v0.85.1: the piano gutter now uses the OpenVoxTuner PianoKeyboard geometry
+# and palette: white keys between neighbouring centres, shorter rounded black
+# keys with a shadow, and note labels when a key is tall enough.
 
 # v0.85.0: LyricRoll gains a real vertical piano gutter (one white/black key
 # per semitone row, C labels on white keys). The wider gutter changes the
