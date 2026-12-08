@@ -177,7 +177,7 @@ public:
     // Exposed so a host can place popovers and a smoke test can prove the
     // seconds/pitch mapping without synthesising mouse events.
 
-    static constexpr int gutterWidth = 30;
+    static constexpr int gutterWidth = 52;   // piano keys live here
     static constexpr int rulerHeight = 18;
     static constexpr int stripHeight = 34;
 
@@ -298,6 +298,7 @@ public:
         // without a separate key-signature concept in this component.
         const int rows = highPitch_ - lowPitch_ + 1;
         const double rowH = rows > 0 ? (double) grid.getHeight() / (double) rows : 1.0;
+        drawPianoKeys (g, rowH);
         g.setColour (ebs::grid());
         for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
         {
@@ -323,12 +324,6 @@ public:
                         juce::jmax (12, gutterWidth), rulerHeight - 2,
                         juce::Justification::left);
         }
-        for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
-            if (pitch % 12 == 0)
-                g.drawText (juce::String (pitch), 2, yAtPitch (pitch),
-                            gutterWidth - 4, juce::jmax (8, (int) rowH),
-                            juce::Justification::centredLeft);
-
         for (const auto& note : notes_)
             drawNote (g, note);
 
@@ -548,6 +543,39 @@ private:
         editor_ = nullptr;   // the inline editor is owned by this component
         editedIndex_ = -1;
         repaint();
+    }
+
+    /** A vertical piano gutter: one key per semitone row, white and black
+        keys following the 12-tone layout. It is painted from the same pitch
+        range as the grid, so a key always lines up with its semitone row. */
+    void drawPianoKeys (juce::Graphics& g, double rowH) const
+    {
+        const auto h = juce::jmax (2.0, rowH);
+        const juce::Colour whiteKey (0xffd8d8dc);
+        const juce::Colour blackKey (0xff303036);
+        const juce::Colour edge (0xff7a7a82);
+        for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
+        {
+            const int y = yAtPitch (pitch);
+            const int pc = ((pitch % 12) + 12) % 12;
+            const bool black = pc == 1 || pc == 3 || pc == 6
+                            || pc == 8 || pc == 10;
+            g.setColour (black ? blackKey : whiteKey);
+            g.fillRect (juce::Rectangle<int> (
+                0, y + 1, gutterWidth - (black ? 10 : 4),
+                (int) h - 1));
+            g.setColour (edge);
+            g.drawHorizontalLine (y + (int) h, 0, gutterWidth - 1);
+            if (pc == 0)
+            {
+                g.setColour (juce::Colour (0xff1b1b20));
+                g.setFont (ebs::fontHint().withHeight (
+                    juce::jmax (8.0f, ebs::fontHint().getHeight() - 2.0f)));
+                g.drawText (juce::String (pitch / 12 - 1) + "C",
+                    1, y + 1, gutterWidth - 12, (int) h - 2,
+                    juce::Justification::centredLeft);
+            }
+        }
     }
 
     void drawNote (juce::Graphics& g, const Note& note) const

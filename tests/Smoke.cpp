@@ -4853,6 +4853,14 @@ int main()
                         ++changed;
             check (changed > 200, "notes and syllables paint visible ink on the grid");
 
+            int gutterInk = 0;
+            for (int y = 0; y < 180; ++y)
+                for (int x = 0; x < ebs::LyricRoll::gutterWidth; ++x)
+                    if (withNotes.getPixelAt (x, y) != ebs::bgPanel())
+                        ++gutterInk;
+            check (gutterInk > 500,
+                   "the vertical piano gutter paints a key per semitone");
+
             // The compact view is the clip preview: same notes, no grid, but
             // the syllable cells still occupy their proportional time spans.
             roll.setMode (ebs::LyricRoll::Mode::SyllableStrip);
