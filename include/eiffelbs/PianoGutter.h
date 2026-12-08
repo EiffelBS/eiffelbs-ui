@@ -1,0 +1,271 @@
+// PianoGutter.h
+// eiffelbs-ui - reusable vertical piano / scale strip for pitch editors.
+//
+// Copyright (C) 2026 EiffelBS. Licensed under AGPLv3.
+//
+// The drawing contract is the one OpenVoxTuner's PianoKeyboard uses: white
+// keys between neighbouring white-key centres, shorter rounded black keys
+// with a shadow, and labels when a key is tall enough. As a Component it can
+// sit OUTSIDE a scrolling viewport (a sticky gutter); as a static painter it
+// is also used by ebs::LyricRoll when the gutter is drawn inline.
+
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <eiffelbs/Fonts.h>
+
+#include <algorithm>
+#include <vector>
+
+namespace ebs
+{
+
+class PianoGutter final : public juce::Component
+{
+public:
+    /** `intervals` are semitone offsets from `rootPc` (0 = C). An empty set
+        means "no scale": keys keep the neutral palette. */
+    void setPitchRange (int low, int high) noexcept
+    {
+        low_ = juce::jlimit (0, 127, juce::jmin (low, high));
+        high_ = juce::jlimit (0, 127, juce::jmax (low, high));
+        repaint();
+    }
+    void setScale (int rootPc, const std::vector<int>& intervals) noexcept
+    {
+        root_ = ((rootPc % 12) + 12) % 12;
+        intervals_ = intervals;
+        repaint();
+    }
+    int lowPitch() const noexcept { return low_; }
+    int highPitch() const noexcept { return high_; }
+    int widthForKeys() const noexcept { return 52; }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto rows = juce::jmax (1, high_ - low_ + 1);
+        drawVertical (g, getLocalBounds(), low_, high_,
+                      (double) getHeight() / (double) rows,
+                      root_, intervals_);
+    }
+
+    /** Paint one white/black key per semitone row into `area`. The pitch
+        range and row height must be the caller's GRID values so keys line up
+        with the note rows. */
+    static void drawVertical (juce::Graphics& g, juce::Rectangle<int> area,
+                              int low, int high, double rowH,
+                              int rootPc, const std::vector<int>& intervals)
+    {
+        if (area.isEmpty() || high < low)
+            return;
+        const juce::Colour whiteKey (0xffffffff);
+        const juce::Colour blackKey (0xff1a1a1a);
+        const juce::Colour border (0xff333333);
+        const juce::Colour text (0xff000000);
+        const juce::Colour inScale (0x1a9af0);
+        static const char* names[12] = {
+            "C", "C#", "D", "D#", "E", "F",
+            "F#", "G", "G#", "A", "A#", "B" };
+        const auto isBlack = [] (int pitch)
+        {
+            const int pc = ((pitch % 12) + 12) % 12;
+            return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+        };
+        const auto isInScale = [rootPc, &intervals] (int pitch)
+        {
+            if (intervals.empty())
+                return false;
+            const int pc = ((pitch % 12) + 12) % 12;
+            int offset = pc - rootPc;
+            if (offset < 0) offset += 12;
+            return std::find (intervals.begin(), intervals.end(), offset)
+                   != intervals.end();
+        };
+
+        const float whiteW = (float) area.getWidth();
+        const float blackW = whiteW * 0.65f;
+        const float top = (float) area.getY();
+        const float bottom = (float) area.getBottom();
+        const double step = juce::jmax (1.0, rowH);
+
+        juce::Array<int> whites;
+        juce::Array<float> centres;
+        for (int pitch = high; pitch >= low; --pitch)
+            if (! isBlack (pitch))
+            {
+                whites.add (pitch);
+                centres.add ((float) (top + (pitch - low) * step + step * 0.5));
+            }
+        juce::Array<juce::Rectangle<float>> whiteRects;
+        juce::HashMap<int, int> whiteIndex;
+        for (int i = 0; i < whites.size(); ++i)
+        {
+            const float mid = centres.getUnchecked (i);
+            const float y0 = i == 0 ? top
+                : 0.5f * (centres.getUnchecked (i - 1) + mid);
+            const float y1 = i == whites.size() - 1 ? bottom
+                : 0.5f * (mid + centres.getUnchecked (i + 1));
+            const juce::Rectangle<float> rect (
+                (float) area.getX(), y0, whiteW, juce::jmax (1.0f, y1 - y0));
+            whiteIndex.set (whites.getUnchecked (i), i);
+            whiteRects.add (rect);
+            g.setColour (whiteKey);
+            g.fillRect (rect);
+            if (isInScale (whites.getUnchecked (i)))
+            {
+                g.setColour (inScale.withAlpha (0.85f));
+                g.fillRect (rect.withWidth (4.0f));
+            }
+            g.setColour (border);
+            g.drawRect (rect, 1.0f);
+            if (rect.getHeight() >= 20.0f)
+            {
+                const int pitch = whites.getUnchecked (i);
+                const int pc = ((pitch % 12) + 12) % 12;
+                const juce::String label = pc == 0
+                    ? juce::String (names[pc]) + " " + juce::String (pitch / 12 - 1)
+                    : juce::String (names[pc]);
+                g.setColour (text.withAlpha (0.8f));
+                g.setFont (ebs::fontHint());
+                g.drawText (label,
+                    rect.getX() + 1.0f,
+                    rect.getY() + rect.getHeight() * 0.5f - 7.0f,
+                    whiteW - 8.0f, 14.0f, juce::Justification::centredRight);
+            }
+        }
+        for (int pitch = high; pitch >= low; --pitch)
+        {
+            if (! isBlack (pitch)) continue;
+            int above = pitch + 1;
+            while (above <= high && isBlack (above)) ++above;
+            int below = pitch - 1;
+            while (below >= low && isBlack (below)) --below;
+            if (! whiteIndex.contains (above) || ! whiteIndex.contains (below))
+                continue;
+            const auto& upper = whiteRects.getUnchecked (whiteIndex[above]);
+            const auto& lower = whiteRects.getUnchecked (whiteIndex[below]);
+            float keyH = juce::jmin (upper.getHeight(), lower.getHeight()) * 0.65f;
+            keyH = juce::jmax (2.0f, keyH);
+            float keyTop = lower.getY() - keyH * 0.5f;
+            keyTop = juce::jlimit (top, bottom - keyH, keyTop);
+            const juce::Rectangle<float> rect (
+                (float) area.getX(), keyTop, blackW, keyH);
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.fillRect (rect.translated (2.0f, 2.0f));
+            juce::ColourGradient grad (blackKey.brighter (0.2f),
+                                       (float) area.getX(), keyTop,
+                                       blackKey.darker (0.3f),
+                                       (float) area.getX() + blackW, keyTop,
+                                       false);
+            g.setGradientFill (grad);
+            g.fillRoundedRectangle (rect, 2.0f);
+            if (isInScale (pitch))
+            {
+                g.setColour (inScale.withAlpha (0.9f));
+                g.fillRect (rect.withWidth (4.0f)
+                                .withY (rect.getY() + 1.0f)
+                                .withHeight (rect.getHeight() - 2.0f));
+            }
+            g.setColour (border.darker());
+            g.drawRoundedRectangle (rect, 2.0f, 1.0f);
+        }
+    }
+
+private:
+    int low_ = 48, high_ = 84;
+    int root_ = 0;
+    std::vector<int> intervals_;
+};
+
+/** Root + scale picker with a one-octave preview. The scale table is the
+    OpenVoxTuner set; the control is host-agnostic and reports semitone
+    intervals so a host can colour notes without knowing scale theory. */
+class ScaleSelector final : public juce::Component,
+                            private juce::ComboBox::Listener
+{
+public:
+    struct ScaleDef { juce::String name; std::vector<int> steps; };
+
+    std::function<void (int rootPc, const std::vector<int>& intervals,
+                        const juce::String& name)> onScaleChanged;
+
+    ScaleSelector()
+    {
+        static const char* roots[12] = {
+            "C", "C#", "D", "D#", "E", "F",
+            "F#", "G", "G#", "A", "A#", "B" };
+        for (int i = 0; i < 12; ++i)
+            rootBox.addItem (roots[i], i + 1);
+        rootBox.setSelectedId (1, juce::dontSendNotification);
+        int scaleId = 1;
+        for (const auto& s : scales())
+            scaleBox.addItem (s.name, scaleId++);
+        scaleBox.setSelectedId (1, juce::dontSendNotification);
+        rootBox.addListener (this);
+        scaleBox.addListener (this);
+        addAndMakeVisible (rootBox);
+        addAndMakeVisible (scaleBox);
+        emitChange();
+    }
+
+    void setRoot (int rootPc)
+    {
+        rootBox.setSelectedId (
+            (((rootPc % 12) + 12) % 12) + 1, juce::sendNotification);
+    }
+    void setScaleName (const juce::String& name)
+    {
+        scaleBox.setText (name, juce::sendNotification);
+    }
+    int getRootPc() const noexcept { return rootBox.getSelectedId() - 1; }
+    std::vector<int> getIntervals() const
+    {
+        return scaleFor (scaleBox.getText()).steps;
+    }
+    juce::String getScaleName() const { return scaleBox.getText(); }
+
+    void resized() override
+    {
+        auto area = getLocalBounds();
+        rootBox.setBounds (area.removeFromLeft (juce::jmax (40, area.getWidth() / 3))
+                               .reduced (0, 2));
+        area.removeFromLeft (4);
+        scaleBox.setBounds (area.reduced (0, 2));
+    }
+
+    static ScaleDef scaleFor (const juce::String& name)
+    {
+        for (const auto& s : scales())
+            if (s.name == name)
+                return s;
+        return scales().front();
+    }
+
+private:
+    static const std::vector<ScaleDef>& scales()
+    {
+        static const std::vector<ScaleDef> table {
+            { "Major", { 0, 2, 4, 5, 7, 9, 11 } },
+            { "Natural Minor", { 0, 2, 3, 5, 7, 8, 10 } },
+            { "Dorian", { 0, 2, 3, 5, 7, 9, 10 } },
+            { "Mixolydian", { 0, 2, 4, 5, 7, 9, 10 } },
+            { "Major Pentatonic", { 0, 2, 4, 7, 9 } },
+            { "Minor Pentatonic", { 0, 3, 5, 7, 10 } } };
+        return table;
+    }
+    void emitChange()
+    {
+        if (onScaleChanged)
+            onScaleChanged (getRootPc(), getIntervals(), getScaleName());
+    }
+    void comboBoxChanged (juce::ComboBox* box) override
+    {
+        if (box == &rootBox || box == &scaleBox)
+            emitChange();
+    }
+
+    juce::ComboBox rootBox, scaleBox;
+};
+
+} // namespace ebs

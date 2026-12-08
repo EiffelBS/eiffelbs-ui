@@ -4900,6 +4900,26 @@ int main()
             roll.cycleSelectedNoteType();
             check (roll.getNotes()[1].noteType == 2,
                    "the third cycle returns to a lyric note");
+            const int pianoX = roll.gridBounds().getX();
+            roll.setPianoVisible (false);
+            check (pianoX == ebs::LyricRoll::gutterWidth
+                   && roll.gridBounds().getX() == 0,
+                   "a sticky piano gutter can be hidden and gives its width to the grid");
+            roll.setScale (0, { 0, 2, 3, 5, 7, 8, 10 });
+            const auto withScale = renderToImage (360, 180, [&] (juce::Graphics& g)
+                { roll.paint (g); });
+            check (withScale.getPixelAt (0, 0) != juce::Colours::transparentBlack,
+                   "a scale highlight paints without disturbing the grid");
+            roll.setScale (0, {});
+            roll.setPianoVisible (true);
+
+            ebs::ScaleSelector selector;
+            selector.setRoot (2);
+            selector.setScaleName ("Natural Minor");
+            check (selector.getRootPc() == 2
+                   && selector.getIntervals().size() == 7,
+                   "the shared scale selector reports root and intervals");
+
             roll.setReadOnly (true);
             const int beforeLocked = roll.getNotes()[1].noteType;
             roll.cycleSelectedNoteType();

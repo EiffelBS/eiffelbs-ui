@@ -32,6 +32,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <eiffelbs/Fonts.h>
+#include <eiffelbs/PianoGutter.h>
 #include <eiffelbs/Theme.h>
 
 #include <algorithm>
@@ -125,6 +126,26 @@ public:
     }
     bool isReadOnly() const noexcept { return readOnly_; }
 
+    /** A host with a STICKY piano gutter next to a scrolling viewport turns
+        the inline gutter off; the grid gains the freed width. */
+    void setPianoVisible (bool visible) noexcept
+    {
+        if (pianoVisible_ == visible)
+            return;
+        pianoVisible_ = visible;
+        repaint();
+    }
+    bool isPianoVisible() const noexcept { return pianoVisible_; }
+
+    /** Colour the pitch rows / keys belonging to a scale. Empty intervals
+        clear the highlight. `rootPc` is 0..11 (0 = C). */
+    void setScale (int rootPc, const std::vector<int>& intervals) noexcept
+    {
+        scaleRoot_ = ((rootPc % 12) + 12) % 12;
+        scaleIntervals_ = intervals;
+        repaint();
+    }
+
     /** Cycle the selected note's upstream type 2 (lyric) -> 3 (slur) ->
         1 (rest) -> 2. Hosts can also bind this to their own control; the
         component itself binds T so the gesture exists in every consumer. */
@@ -178,6 +199,7 @@ public:
     // seconds/pitch mapping without synthesising mouse events.
 
     static constexpr int gutterWidth = 52;   // piano keys live here
+    int pianoWidth() const noexcept { return pianoVisible_ ? gutterWidth : 0; }
     static constexpr int rulerHeight = 18;
     static constexpr int stripHeight = 34;
 
@@ -185,7 +207,7 @@ public:
     {
         if (mode_ == Mode::SyllableStrip)
             return getLocalBounds().withTrimmedTop (rulerHeight / 2);
-        return getLocalBounds().withTrimmedLeft (gutterWidth)
+        return getLocalBounds().withTrimmedLeft (pianoWidth())
                               .withTrimmedTop (rulerHeight);
     }
 
@@ -298,7 +320,10 @@ public:
         // without a separate key-signature concept in this component.
         const int rows = highPitch_ - lowPitch_ + 1;
         const double rowH = rows > 0 ? (double) grid.getHeight() / (double) rows : 1.0;
-        drawPianoKeys (g, grid, rowH);
+        if (pianoVisible_)
+            ebs::PianoGutter::drawVertical (
+                g, { 0, grid.getY(), pianoWidth(), grid.getHeight() },
+                lowPitch_, highPitch_, rowH, scaleRoot_, scaleIntervals_);
         g.setColour (ebs::grid());
         for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
         {
@@ -321,7 +346,7 @@ public:
             const int x = xAtSeconds ((double) s);
             g.drawVerticalLine (x, 0, grid.getY());
             g.drawText (juce::String (s) + "s", x + 2, 1,
-                        juce::jmax (12, gutterWidth), rulerHeight - 2,
+                        juce::jmax (12, pianoWidth()), rulerHeight - 2,
                         juce::Justification::left);
         }
         for (const auto& note : notes_)
@@ -545,99 +570,6 @@ private:
         repaint();
     }
 
-    /** Vertical piano gutter. The geometry is the one OpenVoxTuner's
-        PianoKeyboard uses: white keys share the space between neighbouring
-        white-key centres, black keys are shorter rounded shapes centred on
-        the boundary, drawn on top with a shadow. Fixed viz colours keep the
-        keys identical in both app themes. */
-    void drawPianoKeys (juce::Graphics& g, const juce::Rectangle<int>& grid,
-                        double rowH) const
-    {
-        const juce::Colour whiteKey (0xffffffff);
-        const juce::Colour blackKey (0xff1a1a1a);
-        const juce::Colour border (0xff333333);
-        const juce::Colour text (0xff000000);
-        static const char* names[12] = {
-            "C", "C#", "D", "D#", "E", "F",
-            "F#", "G", "G#", "A", "A#", "B" };
-        const auto isBlack = [] (int pitch)
-        {
-            const int pc = ((pitch % 12) + 12) % 12;
-            return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
-        };
-        const float whiteW = (float) gutterWidth;
-        const float blackW = whiteW * 0.65f;
-        const float top = (float) grid.getY();
-        const float bottom = (float) grid.getBottom();
-
-        juce::Array<int> whites;
-        juce::Array<float> centres;
-        for (int pitch = highPitch_; pitch >= lowPitch_; --pitch)
-            if (! isBlack (pitch))
-            {
-                whites.add (pitch);
-                centres.add ((float) (yAtPitch (pitch) + rowH * 0.5));
-            }
-        juce::Array<juce::Rectangle<float>> whiteRects;
-        juce::HashMap<int, int> whiteIndex;
-        for (int i = 0; i < whites.size(); ++i)
-        {
-            const float mid = centres.getUnchecked (i);
-            const float y0 = i == 0 ? top
-                : 0.5f * (centres.getUnchecked (i - 1) + mid);
-            const float y1 = i == whites.size() - 1 ? bottom
-                : 0.5f * (mid + centres.getUnchecked (i + 1));
-            const juce::Rectangle<float> rect (
-                0.0f, y0, whiteW, juce::jmax (1.0f, y1 - y0));
-            whiteIndex.set (whites.getUnchecked (i), i);
-            whiteRects.add (rect);
-            g.setColour (whiteKey);
-            g.fillRect (rect);
-            g.setColour (border);
-            g.drawRect (rect, 1.0f);
-            if (rect.getHeight() >= 20.0f)
-            {
-                const int pitch = whites.getUnchecked (i);
-                const int pc = ((pitch % 12) + 12) % 12;
-                const juce::String label = pc == 0
-                    ? juce::String (names[pc]) + " " + juce::String (pitch / 12 - 1)
-                    : juce::String (names[pc]);
-                g.setColour (text.withAlpha (0.8f));
-                g.setFont (ebs::fontHint());
-                g.drawText (label,
-                    1.0f, rect.getY() + rect.getHeight() * 0.5f - 7.0f,
-                    whiteW - 8.0f, 14.0f, juce::Justification::centredRight);
-            }
-        }
-
-        for (int pitch = highPitch_; pitch >= lowPitch_; --pitch)
-        {
-            if (! isBlack (pitch)) continue;
-            int above = pitch + 1;
-            while (above <= highPitch_ && isBlack (above)) ++above;
-            int below = pitch - 1;
-            while (below >= lowPitch_ && isBlack (below)) --below;
-            if (! whiteIndex.contains (above) || ! whiteIndex.contains (below))
-                continue;
-            const auto& upper = whiteRects.getUnchecked (whiteIndex[above]);
-            const auto& lower = whiteRects.getUnchecked (whiteIndex[below]);
-            float keyH = juce::jmin (upper.getHeight(), lower.getHeight()) * 0.65f;
-            keyH = juce::jmax (2.0f, keyH);
-            float keyTop = lower.getY() - keyH * 0.5f;
-            keyTop = juce::jlimit (top, bottom - keyH, keyTop);
-            const juce::Rectangle<float> rect (0.0f, keyTop, blackW, keyH);
-            g.setColour (juce::Colours::black.withAlpha (0.6f));
-            g.fillRect (rect.translated (2.0f, 2.0f));
-            juce::ColourGradient grad (blackKey.brighter (0.2f), 0.0f, keyTop,
-                                       blackKey.darker (0.3f), blackW, keyTop,
-                                       false);
-            g.setGradientFill (grad);
-            g.fillRoundedRectangle (rect, 2.0f);
-            g.setColour (border.darker());
-            g.drawRoundedRectangle (rect, 2.0f, 1.0f);
-        }
-    }
-
     void drawNote (juce::Graphics& g, const Note& note) const
     {
         const auto bounds = noteBounds (note.id);
@@ -723,6 +655,9 @@ private:
     int editedIndex_ = -1;
     Mode mode_ = Mode::PianoRoll;
     bool readOnly_ = false;
+    bool pianoVisible_ = true;
+    int scaleRoot_ = 0;
+    std::vector<int> scaleIntervals_;
     Drag drag_;
     std::unique_ptr<juce::TextEditor> editor_;
 };

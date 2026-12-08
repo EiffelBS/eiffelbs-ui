@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.85.1 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.86.0 LANGUAGES C CXX)
+
+# v0.86.0: ebs::PianoGutter (include/eiffelbs/PianoGutter.h) is a reusable
+# vertical piano / scale strip. LyricRoll can hide its inline gutter for a
+# sticky host-side gutter and can highlight the pitch rows of a scale.
 
 # v0.85.1: the piano gutter now uses the OpenVoxTuner PianoKeyboard geometry
 # and palette: white keys between neighbouring centres, shorter rounded black
