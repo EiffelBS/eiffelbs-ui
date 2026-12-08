@@ -4935,6 +4935,11 @@ int main()
             ebs::ScaleSelector selector;
             selector.setBounds (0, 0, 260, 94);   // the singing panel's lane
             selector.resized();
+            // C natural minor leaves E, A and B OUT of the scale, so the
+            // receipt must show blue AND grey keys. A C-major preview paints
+            // every white key blue and proves nothing about the mapping.
+            selector.setRoot (0);
+            selector.setScaleName ("Natural Minor");
             const auto selImg = renderToImage (260, 94,
                 [&] (juce::Graphics& g)
                 {
@@ -4958,6 +4963,25 @@ int main()
             check (selector.getRootPc() == 2
                    && selector.getIntervals().size() == 7,
                    "the shared scale selector reports root and intervals");
+            // The preview must distinguish in-scale from out-of-scale keys.
+            selector.setRoot (0);
+            selector.setScaleName ("Natural Minor");
+            selector.setBounds (0, 0, 260, 94);
+            selector.resized();
+            const auto minorImg = renderToImage (260, 94,
+                [&] (juce::Graphics& g)
+                { selector.paintEntireComponent (g, true); });
+            bool sawBlue = false, sawGrey = false;
+            const auto kb = selector.previewBounds();
+            for (int y = kb.getY(); y < kb.getBottom(); ++y)
+                for (int x = kb.getX(); x < kb.getRight(); ++x)
+                {
+                    const auto c = minorImg.getPixelAt (x, y);
+                    if (c == juce::Colour (0xff1a9af0)) sawBlue = true;
+                    if (c == juce::Colour (0xff8a8a8a)) sawGrey = true;
+                }
+            check (sawBlue && sawGrey,
+                   "the preview marks in-scale keys blue and the rest grey");
             selector.setBounds (0, 0, 230, 60);
             selector.resized();
             const auto selectorImage = renderToImage (230, 60,
