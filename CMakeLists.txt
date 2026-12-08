@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.88.1 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.88.2 LANGUAGES C CXX)
+
+# v0.88.2: OutputFrame ATTACHES its zone selector to the waveform instead of
+# stacking it as a sibling. Without the attach the selector held no waveform
+# reference, so zoom-on-selection could never fire; the layout now uses the
+# waveform's own local bounds for the child selector.
 
 # v0.88.1: OutputFrame can forward setAutoZoomToSelection to its zone
 # selector, so a host whose output frame is a trimming surface gets the

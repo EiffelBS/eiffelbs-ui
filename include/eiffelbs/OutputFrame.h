@@ -215,7 +215,10 @@ inline OutputFrame::OutputFrame (Bindings b) : bindings (std::move (b))
     // rectangle of the page colour inside a card, which is what the author saw
     // in every tab's OUTPUT frame (2026-11-02).
     waveform.setBackgroundVisible (false);
-    clip.addAndMakeVisible (selector);
+    // ATTACH, don't just stack: the selector zooms the waveform it holds a
+    // reference to, and a selector merely added as a sibling has waveRef ==
+    // nullptr, so auto-zoom silently did nothing here.
+    selector.attach (waveform);
     selector.setLabelStripVisible (false);   // the frame owns the zone readout
     // THIS frame is the case the zone belongs to a library: the zone is what
     // the frame exports and what its "Add to ... Library" button files, so
@@ -557,8 +560,10 @@ inline void OutputFrame::applyFlow (const juce::Rectangle<int>& area, bool apply
             const int widgetH = 2 * bandH + 2;
             waveform.setBounds (0, -(1 + bandH), w, widgetH);
         }
-        selector.setBounds (0, -ebs::Waveform::kLabelStripHeight, w,
-                            bandH + ebs::Waveform::kLabelStripHeight);
+        // The selector is a CHILD of the waveform now (see the constructor),
+        // so it takes the waveform's own local bounds - the old clip-relative
+        // offset would shift it off its own gesture surface.
+        selector.setBounds (waveform.getLocalBounds());
         selector.toFront (false);
     }
     y += bandH;
