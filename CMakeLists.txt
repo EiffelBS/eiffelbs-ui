@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.86.0 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.86.1 LANGUAGES C CXX)
+
+# v0.86.1: ScaleSelector gains the one-octave scale preview keyboard; scale
+# highlighting moves to the right edge of piano keys and also washes the
+# matching pitch rows of the LyricRoll grid.
 
 # v0.86.0: ebs::PianoGutter (include/eiffelbs/PianoGutter.h) is a reusable
 # vertical piano / scale strip. LyricRoll can hide its inline gutter for a

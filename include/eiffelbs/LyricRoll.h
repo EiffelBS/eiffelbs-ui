@@ -324,6 +324,21 @@ public:
             ebs::PianoGutter::drawVertical (
                 g, { 0, grid.getY(), pianoWidth(), grid.getHeight() },
                 lowPitch_, highPitch_, rowH, scaleRoot_, scaleIntervals_);
+        // Scale rows get a very light wash behind the notes, so the scale is
+        // readable on the TIMELINE itself, not only on the keys.
+        if (! scaleIntervals_.empty())
+            for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
+            {
+                int pc = ((pitch % 12) + 12) % 12;
+                int offset = pc - scaleRoot_;
+                if (offset < 0) offset += 12;
+                if (std::find (scaleIntervals_.begin(), scaleIntervals_.end(),
+                               offset) == scaleIntervals_.end())
+                    continue;
+                g.setColour (ebs::accent().withAlpha (0.07f));
+                g.fillRect (grid.getX(), yAtPitch (pitch),
+                            grid.getWidth(), (int) rowH + 1);
+            }
         g.setColour (ebs::grid());
         for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
         {

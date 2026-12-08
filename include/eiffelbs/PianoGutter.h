@@ -14,6 +14,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <eiffelbs/Fonts.h>
+#include <eiffelbs/Theme.h>
 
 #include <algorithm>
 #include <vector>
@@ -114,8 +115,11 @@ public:
             g.fillRect (rect);
             if (isInScale (whites.getUnchecked (i)))
             {
+                // Same cue as OpenVoxTuner: a blue band at the RIGHT edge of
+                // the key, not a thin line hidden under the black keys.
                 g.setColour (inScale.withAlpha (0.85f));
-                g.fillRect (rect.withWidth (4.0f));
+                g.fillRect (rect.withX (rect.getRight() - 5.0f)
+                                .withWidth (5.0f));
             }
             g.setColour (border);
             g.drawRect (rect, 1.0f);
@@ -163,7 +167,8 @@ public:
             if (isInScale (pitch))
             {
                 g.setColour (inScale.withAlpha (0.9f));
-                g.fillRect (rect.withWidth (4.0f)
+                g.fillRect (rect.withX (rect.getRight() - 5.0f)
+                                .withWidth (5.0f)
                                 .withY (rect.getY() + 1.0f)
                                 .withHeight (rect.getHeight() - 2.0f));
             }
@@ -228,10 +233,62 @@ public:
     void resized() override
     {
         auto area = getLocalBounds();
+        keyboard_ = area.removeFromBottom (22).reduced (2, 1);
         rootBox.setBounds (area.removeFromLeft (juce::jmax (40, area.getWidth() / 3))
                                .reduced (0, 2));
         area.removeFromLeft (4);
         scaleBox.setBounds (area.reduced (0, 2));
+    }
+
+    /** The one-octave preview from the OVT scale widget: white keys, shorter
+        black keys, and a blue band on the right of every in-scale key. */
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (ebs::bgPanel());
+        if (keyboard_.isEmpty())
+            return;
+        const auto root = getRootPc();
+        const auto steps = getIntervals();
+        const juce::Colour inScale (0x1a9af0);
+        const int whites[7] = { 0, 2, 4, 5, 7, 9, 11 };
+        const float w = (float) keyboard_.getWidth() / 7.0f;
+        for (int i = 0; i < 7; ++i)
+        {
+            const juce::Rectangle<float> key (
+                (float) keyboard_.getX() + i * w, (float) keyboard_.getY(),
+                w, (float) keyboard_.getHeight());
+            g.setColour (juce::Colour (0xffffffff));
+            g.fillRect (key);
+            g.setColour (juce::Colour (0xff333333));
+            g.drawRect (key, 1.0f);
+            int offset = whites[i] - root;
+            if (offset < 0) offset += 12;
+            if (std::find (steps.begin(), steps.end(), offset) != steps.end())
+            {
+                g.setColour (inScale);
+                g.fillRect (key.withX (key.getRight() - 4.0f).withWidth (4.0f));
+            }
+        }
+        for (int i = 0; i < 7; ++i)
+        {
+            const bool hasBlack = i != 2 && i != 6;
+            if (! hasBlack) continue;
+            const float x = (float) keyboard_.getX() + (i + 1) * w - w * 0.3f;
+            const juce::Rectangle<float> key (
+                x, (float) keyboard_.getY(), w * 0.6f,
+                (float) keyboard_.getHeight() * 0.62f);
+            g.setColour (juce::Colour (0xff1a1a1a));
+            g.fillRoundedRectangle (key, 2.0f);
+            int offset = whites[i] + 1 - root;
+            if (offset < 0) offset += 12;
+            if (std::find (steps.begin(), steps.end(), offset) != steps.end())
+            {
+                g.setColour (inScale);
+                g.fillRect (key.withX (key.getRight() - 4.0f)
+                                .withWidth (4.0f)
+                                .withHeight (key.getHeight() - 2.0f));
+            }
+        }
     }
 
     static ScaleDef scaleFor (const juce::String& name)
@@ -266,6 +323,7 @@ private:
     }
 
     juce::ComboBox rootBox, scaleBox;
+    juce::Rectangle<int> keyboard_;
 };
 
 } // namespace ebs
