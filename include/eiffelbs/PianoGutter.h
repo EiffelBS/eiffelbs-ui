@@ -123,7 +123,7 @@ public:
             }
             g.setColour (border);
             g.drawRect (rect, 1.0f);
-            if (rect.getHeight() >= 20.0f)
+            if (rect.getHeight() >= 14.0f)
             {
                 const int pitch = whites.getUnchecked (i);
                 const int pc = ((pitch % 12) + 12) % 12;
@@ -257,17 +257,16 @@ public:
             const juce::Rectangle<float> key (
                 (float) keyboard_.getX() + i * w, (float) keyboard_.getY(),
                 w, (float) keyboard_.getHeight());
-            g.setColour (juce::Colour (0xffffffff));
+            int offset = whites[i] - root;
+            if (offset < 0) offset += 12;
+            const bool in = std::find (steps.begin(), steps.end(), offset)
+                            != steps.end();
+            // OVT fills an in-scale white key BLUE and an out-of-scale one
+            // GREY - the whole key reads as a scale member at a glance.
+            g.setColour (in ? inScale : juce::Colour (0xff8a8a8a));
             g.fillRect (key);
             g.setColour (juce::Colour (0xff333333));
             g.drawRect (key, 1.0f);
-            int offset = whites[i] - root;
-            if (offset < 0) offset += 12;
-            if (std::find (steps.begin(), steps.end(), offset) != steps.end())
-            {
-                g.setColour (inScale);
-                g.fillRect (key.withX (key.getRight() - 4.0f).withWidth (4.0f));
-            }
         }
         for (int i = 0; i < 7; ++i)
         {
