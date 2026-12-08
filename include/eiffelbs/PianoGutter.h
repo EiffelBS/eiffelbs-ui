@@ -123,7 +123,7 @@ public:
             }
             g.setColour (border);
             g.drawRect (rect, 1.0f);
-            if (rect.getHeight() >= 14.0f)
+            if (rect.getHeight() >= 8.0f)
             {
                 const int pitch = whites.getUnchecked (i);
                 const int pc = ((pitch % 12) + 12) % 12;
@@ -234,7 +234,7 @@ public:
     void resized() override
     {
         auto area = getLocalBounds();
-        keyboard_ = area.removeFromBottom (22).reduced (2, 1);
+        keyboard_ = area.removeFromBottom (24).reduced (2, 1);
         rootBox.setBounds (area.removeFromLeft (juce::jmax (40, area.getWidth() / 3))
                                .reduced (0, 2));
         area.removeFromLeft (4);

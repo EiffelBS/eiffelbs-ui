@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.86.3 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.86.4 LANGUAGES C CXX)
+
+# v0.86.4: taller scale-preview keyboard, note labels from 8 px key height.
 
 # v0.86.3: fix the scale-preview colours: the blue was declared with a zero
 # alpha byte, so every in-scale key was painted fully transparent.
