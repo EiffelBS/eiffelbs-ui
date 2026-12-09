@@ -78,6 +78,8 @@ public:
                     " left/right in time (Shift = coarser steps)."
                     " T cycles the selected note's type: lyric, slur, rest.");
         setMouseCursor (juce::MouseCursor::CrosshairCursor);
+        // The arrow keys are a note gesture here, not a scroll gesture.
+        setWantsKeyboardFocus (true);
     }
 
     // ---- the host contract -------------------------------------------------
@@ -381,6 +383,10 @@ public:
 
     void mouseDown (const juce::MouseEvent& event) override
     {
+        // Take the keyboard HERE: inside a Viewport the arrows otherwise scroll
+        // the row, so this component never sees them and a selected note could
+        // not be nudged at all.
+        grabKeyboardFocus();
         const int index = noteIndexAt (event.getPosition());
         // Right-click: one note menu for edit and its upstream type. The type
         // was previously reachable only through a host button, which made a
