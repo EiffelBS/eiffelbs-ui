@@ -356,6 +356,15 @@ public:
      *  says which way it points. It repaints, because a glyph that moved
      *  without one is the "says one thing, does another" defect wearing
      *  pixels. */
+    /** A SECOND colour for a shape whose strokes mean different things. The
+        focus glyph is the case: its lines are the icon, its vertical bar is
+        the playhead, which is red wherever this app draws one. */
+    void setAccentColour (juce::Colour colour)
+    {
+        accentColour = colour;
+        repaint();
+    }
+
     void setShape (Shape s)
     {
         if (s == shape)
@@ -551,15 +560,15 @@ public:
         }
         else if (s == Shape::focus)
         {
-            // A CROSSHAIR in a ring: "keep this thing centred". Added for the
-            // playhead-follow toggle, where a padlock read as "locked
-            // controls" instead of "the view tracks the cursor".
-            const float r = iconSide * 0.46f;
-            const auto  c = box.getCentre();
-            p.addEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f)
-                              .withCentre (c));
-            p.addRectangle (c.x - r * 1.35f, c.y - 0.9f, r * 2.7f, 1.8f);
-            p.addRectangle (c.x - 0.9f, c.y - r * 1.35f, 1.8f, r * 2.7f);
+            // Three thin lines with a centred vertical stroke: the playhead
+            // standing over the notes. The vertical is drawn separately (see
+            // paintButton) so it can take the journey's own colour.
+            const float w = iconSide * 0.92f;
+            const float x0 = box.getCentreX() - w * 0.5f;
+            const float thickness = juce::jmax (1.0f, iconSide * 0.09f);
+            const float gaps[] = { 0.26f, 0.44f, 0.62f };
+            for (const float g : gaps)
+                p.addRectangle (x0, box.getY() + iconSide * g, w, thickness);
         }
         else if (s == Shape::stop || playingToggle)
         {
@@ -642,6 +651,19 @@ public:
                              .withSizeKeepingCentre (s, s);
         juce::Path p = glyphPath (shape, box, filled, getToggleState(), s);
         g.fillPath (p);
+        // The focus glyph's vertical bar is a PLAYHEAD: drawn in the accent
+        // colour so the button reads as "the cursor stays here".
+        if (shape == Shape::focus && accentColour.getAlpha() > 0)
+        {
+            const float w = s * 0.92f;
+            const float x0 = box.getCentreX() - w * 0.5f;
+            const float barW = juce::jmax (1.5f, s * 0.14f);
+            g.setColour (accentColour);
+            g.fillRect (juce::Rectangle<float> (
+                box.getCentreX() - barW * 0.5f,
+                box.getY() + s * 0.12f, barW, s * 0.76f));
+            juce::ignoreUnused (x0);
+        }
     }
 
     void enablementChanged() override
@@ -742,6 +764,7 @@ private:
     }
 
     Shape shape = Shape::play;
+    juce::Colour accentColour { 0x00000000 };
     juce::Colour icon { accent() };       // theme accent default
     bool filled = true;                   // star only: filled vs outline
     bool framed = false;                  // real-button chrome mode

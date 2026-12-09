@@ -182,12 +182,46 @@ public:
     }
     int getSelectedId() const noexcept { return selectedId_; }
 
-    /** An optional playhead, driven by the host's transport. No timer here. */
+    /** An optional playhead, driven by the host's transport. No timer here.
+
+        The repaint is INCREMENTAL: a 60 Hz cursor that repaints the whole
+        roll (and re-rasterises every syllable) drops frames, and a scrolling
+        view then shows torn, unreadable text. Only the two thin bands the
+        cursor left and entered, plus the notes it was and is over, are
+        repainted. */
     void setPlayheadSec (double seconds) noexcept
     {
+        const double previous = playheadSec_;
         playheadSec_ = (std::isfinite (seconds) && seconds >= 0.0)
                            ? seconds : -1.0;
-        repaint();
+        if (! std::isfinite (playheadSec_) || playheadSec_ == previous)
+        {
+            repaint();
+            return;
+        }
+        const auto band = [this] (double at)
+        {
+            if (! std::isfinite (at) || at < 0.0)
+                return juce::Rectangle<int>();
+            const int x = xAtSeconds (at);
+            return juce::Rectangle<int> (x - 4, 0, 9, getHeight());
+        };
+        auto dirty = band (previous).getUnion (band (playheadSec_));
+        const auto around = [this] (double at)
+        {
+            if (! std::isfinite (at) || at < 0.0)
+                return juce::Rectangle<int>();
+            for (const auto& note : notes_)
+                if (at >= note.startSec && at < note.startSec + note.lengthSec)
+                    return noteBounds (note.id).expanded (2);
+            return juce::Rectangle<int>();
+        };
+        dirty = dirty.getUnion (around (previous));
+        dirty = dirty.getUnion (around (playheadSec_));
+        if (dirty.isEmpty())
+            repaint();
+        else
+            repaint (dirty);
     }
 
     int nextNoteId() const noexcept
