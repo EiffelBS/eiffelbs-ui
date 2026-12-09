@@ -788,6 +788,18 @@ public:
         editor_->grabKeyboardFocus();
     }
 
+    /** Flag one cell as "no valid value yet" without rebuilding the whole
+        grid: the host resolves words continuously, and a full setNotes() would
+        clear the selection and fight an in-progress drag. */
+    void setNoteUnresolved (int id, bool unresolved)
+    {
+        auto* note = findMutable (id);
+        if (note == nullptr || note->unresolved == unresolved)
+            return;
+        note->unresolved = unresolved;
+        repaint (noteBounds (id).expanded (2));
+    }
+
     /** Programmatic type change, so a host (and the smoke test) can apply the
         same decision the menu offers. */
     void setNoteType (int id, int type)
