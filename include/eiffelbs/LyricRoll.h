@@ -407,9 +407,13 @@ public:
             if (! readOnly_)
             {
                 const auto bounds = noteBounds (selectedId_);
+                // 8 px of grab zone, but never more than a third of a narrow
+                // note: otherwise a short syllable could only be resized and
+                // never moved.
+                const int zone = juce::jlimit (3, 8, bounds.getWidth() / 3);
                 drag_ = { selectedId_, index,
                           event.position,
-                          event.position.x >= bounds.getRight() - 5,
+                          event.position.x >= bounds.getRight() - zone,
                           notes_[(size_t) index] };
             }
             return;
@@ -474,6 +478,29 @@ public:
             }
         }
         return found ? juce::jmax (start + 0.05, end + bestDelta) : end;
+    }
+
+    /** The resize edge must ANNOUNCE itself: a drag zone nobody can see is a
+        feature nobody finds. */
+    void mouseMove (const juce::MouseEvent& event) override
+    {
+        if (readOnly_)
+            return;
+        const int index = noteIndexAt (event.getPosition());
+        bool onEdge = false;
+        if (index >= 0)
+        {
+            const auto bounds = noteBounds (notes_[(size_t) index].id);
+            const int zone = juce::jlimit (3, 8, bounds.getWidth() / 3);
+            onEdge = event.position.x >= bounds.getRight() - zone;
+        }
+        setMouseCursor (onEdge ? juce::MouseCursor::LeftRightResizeCursor
+                               : juce::MouseCursor::CrosshairCursor);
+    }
+
+    void mouseExit (const juce::MouseEvent&) override
+    {
+        setMouseCursor (juce::MouseCursor::CrosshairCursor);
     }
 
     void mouseDrag (const juce::MouseEvent& event) override
@@ -810,6 +837,14 @@ private:
         {
             g.setColour (ebs::text());
             g.drawRect (bounds.reduced (1), 2);
+        }
+        // A visible grip on the right edge: this is what makes "drag the edge
+        // to make the note longer" discoverable at all.
+        if (! rest && bounds.getWidth() > 8)
+        {
+            g.setColour (ebs::text().withAlpha (selected ? 0.85f : 0.45f));
+            g.fillRect (bounds.getRight() - 3, bounds.getY() + 2,
+                        2, juce::jmax (2, bounds.getHeight() - 4));
         }
         if (drag_.resizeEdge && selected)
         {
