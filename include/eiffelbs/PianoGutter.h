@@ -231,6 +231,24 @@ public:
     {
         scaleBox.setText (name, juce::sendNotification);
     }
+
+    /** Choose a scale by its STEP PATTERN, not by a name. A detector reports
+        intervals ("0 2 4 5 7 9 11"); naming that pattern from the outside
+        relied on the name matching this widget's own table, so a detection
+        that named it differently left the preview showing the OLD scale. */
+    bool setScaleBySteps (int rootPc, const std::vector<int>& steps)
+    {
+        for (const auto& def : scales())
+        {
+            if (def.steps != steps)
+                continue;
+            rootBox.setSelectedId ((((rootPc % 12) + 12) % 12) + 1,
+                                   juce::sendNotification);
+            scaleBox.setText (def.name, juce::sendNotification);
+            return true;
+        }
+        return false;
+    }
     int getRootPc() const noexcept { return rootBox.getSelectedId() - 1; }
     std::vector<int> getIntervals() const
     {
