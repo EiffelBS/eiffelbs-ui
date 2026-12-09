@@ -347,6 +347,10 @@ private:
     }
     void emitChange()
     {
+        // The preview is drawn from these two combos, so a change must repaint
+        // THIS component: notifying the host alone left the keys showing the
+        // scale the widget had when it was first built.
+        repaint();
         if (onScaleChanged)
             onScaleChanged (getRootPc(), getIntervals(), getScaleName());
     }
