@@ -420,6 +420,62 @@ public:
             onNoteSelected (0);
     }
 
+    /** Magnetic edge: when a moving note comes within `tol` seconds of another
+        note's start or end, its START snaps onto that edge (or its END does,
+        whichever is closer). Returns the corrected start. Kept public so a
+        test can exercise the rule without simulating a mouse drag. */
+    double snappedMoveStart (double start, double length, double tol,
+                             int ignoreId) const
+    {
+        double bestDelta = 0.0;
+        bool found = false;
+        for (const auto& other : notes_)
+        {
+            if (other.id == ignoreId)
+                continue;
+            for (const double edge : { other.startSec,
+                                       other.startSec + other.lengthSec })
+            {
+                // Two candidate alignments per edge: our start on it, or our
+                // end on it. The closest one inside the tolerance wins, so a
+                // user dragging either edge gets the same feel.
+                for (const double delta : { edge - start,
+                                            edge - (start + length) })
+                    if (std::abs (delta) <= tol
+                        && (! found || std::abs (delta) < std::abs (bestDelta)))
+                    {
+                        bestDelta = delta;
+                        found = true;
+                    }
+            }
+        }
+        return found ? start + bestDelta : start;
+    }
+
+    double snappedEnd (double start, double end, double tol,
+                       int ignoreId) const
+    {
+        double bestDelta = 0.0;
+        bool found = false;
+        for (const auto& other : notes_)
+        {
+            if (other.id == ignoreId)
+                continue;
+            for (const double edge : { other.startSec,
+                                       other.startSec + other.lengthSec })
+            {
+                const double delta = edge - end;
+                if (std::abs (delta) <= tol
+                    && (! found || std::abs (delta) < std::abs (bestDelta)))
+                {
+                    bestDelta = delta;
+                    found = true;
+                }
+            }
+        }
+        return found ? juce::jmax (start + 0.05, end + bestDelta) : end;
+    }
+
     void mouseDrag (const juce::MouseEvent& event) override
     {
         if (drag_.id == 0 || ! event.mouseWasDraggedSinceMouseDown())
@@ -430,6 +486,12 @@ public:
 
         const auto deltaX = event.position.x - drag_.start.x;
         const auto deltaY = event.position.y - drag_.start.y;
+        // Magnetic edges, unless Shift asks for a free move. 6 px of pull is
+        // felt as "it clicked into place" and is small enough to ignore.
+        const auto grid0 = gridBounds();
+        const double snapTol = (! event.mods.isShiftDown()
+                                && grid0.getWidth() > 0)
+            ? 6.0 * spanSeconds() / (double) grid0.getWidth() : 0.0;
         if (drag_.resizeEdge)
         {
             const double span = spanSeconds();
@@ -439,6 +501,10 @@ public:
             note.lengthSec = juce::jlimit (
                 0.05, juce::jmax (0.05, span - note.startSec),
                 drag_.original.lengthSec + deltaSec);
+            if (snapTol > 0.0)
+                note.lengthSec = snappedEnd (note.startSec,
+                                             note.startSec + note.lengthSec,
+                                             snapTol, note.id) - note.startSec;
         }
         else
         {
@@ -450,6 +516,11 @@ public:
             note.startSec = juce::jlimit (
                 0.0, juce::jmax (0.0, span - note.lengthSec),
                 drag_.original.startSec + deltaSec);
+            if (snapTol > 0.0)
+                note.startSec = juce::jlimit (
+                    0.0, juce::jmax (0.0, span - note.lengthSec),
+                    snappedMoveStart (note.startSec, note.lengthSec, snapTol,
+                                      note.id));
             if (grid.getHeight() > 0 && rows > 0)
             {
                 const int shift = juce::roundToInt (

@@ -5039,6 +5039,25 @@ int main()
             check (std::abs (roll.getNotes()[1].startSec - startBefore) < 1e-4f,
                    "ArrowLeft restores the position");
 
+            // Magnetic edges: a note dragged near another's edge lands on it,
+            // and Shift (tol 0) leaves the free position alone.
+            {
+                const auto notes = roll.getNotes();
+                if (notes.size() >= 2)
+                {
+                    const auto& a = notes[0];
+                    const auto& b = notes[1];
+                    const double almostAt = b.startSec + 0.004;
+                    const double snapped = roll.snappedMoveStart (
+                        almostAt, 0.2, 0.01, a.id);
+                    check (std::abs (snapped - b.startSec) < 1e-6,
+                           "a dragged note snaps onto a neighbour's edge");
+                    check (std::abs (roll.snappedMoveStart (
+                               almostAt, 0.2, 0.0, a.id) - almostAt) < 1e-9,
+                           "no snap at zero tolerance (Shift)");
+                }
+            }
+
             roll.setReadOnly (true);
             const int beforeLocked = roll.getNotes()[1].noteType;
             roll.cycleSelectedNoteType();
