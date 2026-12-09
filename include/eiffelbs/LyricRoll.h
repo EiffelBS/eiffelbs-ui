@@ -72,7 +72,8 @@ public:
     {
         setTooltip ("Click a note to select, drag to move it, drag its right"
                     " edge to resize, double-click to edit its syllable."
-                    " Double-click empty space to add a note, Delete to remove."
+                    " Double-click empty space to add a note (Alt adds a rest),"
+                    " Delete to remove."
                     " Right-click for Edit and the note Type."
                     " Arrow keys move the selected note: up/down for pitch,"
                     " left/right in time (Shift = coarser steps)."
@@ -579,6 +580,10 @@ public:
             note.id = nextNoteId();
             note.startSec = secondsAtX (event.getPosition().x);
             note.pitch = pitchAtY (event.getPosition().y);
+            // Alt creates a REST (the "Disabled" type) straight away: typing a
+            // silence should not cost a second gesture through the menu.
+            if (event.mods.isAltDown())
+                note.noteType = 1;
             note.lengthSec = juce::jmin (0.5,
                 juce::jmax (0.05, spanSeconds() - note.startSec));
             notes_.push_back (note);
