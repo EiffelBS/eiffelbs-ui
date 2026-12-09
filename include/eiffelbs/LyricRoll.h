@@ -617,6 +617,10 @@ public:
 
     bool keyPressed (const juce::KeyPress& key) override
     {
+        // The host may own these keys: its Settings page rebinds them, so the
+        // component cannot decide by itself what "the pitch-up key" is.
+        if (onKey != nullptr && onKey (key))
+            return true;
         if (readOnly_ || selectedId_ == 0)
             return false;
         if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
@@ -749,6 +753,42 @@ public:
     /** The note menu. Type names are the SINGER's words, not the upstream
         integers: a rest is "Disabled", a lyric is "Normal", and a slur is
         "Linked" (the same word carried onto this pitch). */
+    /** Let the HOST interpret a key first: its Settings page owns the bindings. */
+    std::function<bool (const juce::KeyPress&)> onKey;
+
+    /** Nudge the selected note by semitones (used by the host's shortcuts). */
+    bool nudgeSelectedPitch (int semitones)
+    {
+        if (readOnly_)
+            return false;
+        auto* note = findMutable (selectedId_);
+        if (note == nullptr)
+            return false;
+        const int next = juce::jlimit (0, 127, note->pitch + semitones);
+        if (next == note->pitch)
+            return true;
+        note->pitch = next;
+        if (onNoteChanged)
+            onNoteChanged (*note);
+        repaint();
+        return true;
+    }
+
+    /** Move the selected note in time (used by the host's shortcuts). */
+    bool nudgeSelectedTime (double seconds)
+    {
+        if (readOnly_)
+            return false;
+        auto* note = findMutable (selectedId_);
+        if (note == nullptr)
+            return false;
+        note->startSec = juce::jmax (0.0, note->startSec + seconds);
+        if (onNoteChanged)
+            onNoteChanged (*note);
+        repaint();
+        return true;
+    }
+
     void showNoteMenu (const Note& note)
     {
         juce::PopupMenu menu;
