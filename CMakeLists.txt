@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.88.2 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.89.0 LANGUAGES C CXX)
+
+# v0.89.0: LyricRoll gains a right-click note menu (Edit, then Type with
+# Disabled / Normal / Linked), plus setNoteType() and beginEditFor() so a host
+# and a test can apply the same decisions. The T shortcut stays.
 
 # v0.88.2: OutputFrame ATTACHES its zone selector to the waveform instead of
 # stacking it as a sibling. Without the attach the selector held no waveform

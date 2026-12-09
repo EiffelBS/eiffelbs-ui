@@ -73,6 +73,7 @@ public:
         setTooltip ("Click a note to select, drag to move it, drag its right"
                     " edge to resize, double-click to edit its syllable."
                     " Double-click empty space to add a note, Delete to remove."
+                    " Right-click for Edit and the note Type."
                     " T cycles the selected note's type: lyric, slur, rest.");
         setMouseCursor (juce::MouseCursor::CrosshairCursor);
     }
@@ -379,6 +380,17 @@ public:
     void mouseDown (const juce::MouseEvent& event) override
     {
         const int index = noteIndexAt (event.getPosition());
+        // Right-click: one note menu for edit and its upstream type. The type
+        // was previously reachable only through a host button, which made a
+        // per-note decision look like a global mode.
+        if (index >= 0 && event.mods.isPopupMenu())
+        {
+            setSelectedId (notes_[(size_t) index].id);
+            if (onNoteSelected)
+                onNoteSelected (selectedId_);
+            showNoteMenu (notes_[(size_t) index]);
+            return;
+        }
         if (index >= 0)
         {
             setSelectedId (notes_[(size_t) index].id);
@@ -589,6 +601,70 @@ private:
         repaint();
     }
 
+public:
+    /** The note menu. Type names are the SINGER's words, not the upstream
+        integers: a rest is "Disabled", a lyric is "Normal", and a slur is
+        "Linked" (the same word carried onto this pitch). */
+    void showNoteMenu (const Note& note)
+    {
+        juce::PopupMenu menu;
+        menu.addItem (1, "Edit");
+        menu.addSeparator();
+        juce::PopupMenu types;
+        types.addItem (2, "Disabled", true, note.noteType == 1);
+        types.addItem (3, "Normal", true, note.noteType == 2);
+        types.addItem (4, "Linked (variation)", true, note.noteType == 3);
+        menu.addSubMenu ("Type", types);
+        menu.showMenuAsync (juce::PopupMenu::Options()
+                                .withTargetComponent (this),
+                            [this, id = note.id] (int choice)
+        {
+            if (choice == 1) { beginEditFor (id); return; }
+            if (choice >= 2 && choice <= 4)
+                setNoteType (id, choice == 2 ? 1 : choice == 3 ? 2 : 3);
+        });
+    }
+
+    /** Open the inline syllable editor on a note, the same editor a
+        double-click opens. */
+    void beginEditFor (int id)
+    {
+        if (readOnly_)
+            return;
+        int index = -1;
+        for (size_t i = 0; i < notes_.size(); ++i)
+            if (notes_[i].id == id)
+                index = (int) i;
+        if (index < 0)
+            return;
+        setSelectedId (id);
+        editedIndex_ = index;
+        editor_ = std::make_unique<juce::TextEditor>();
+        editor_->setText (notes_[(size_t) index].syllable);
+        editor_->setSelectAllWhenFocused (true);
+        editor_->addListener (this);
+        editor_->setBounds (noteBounds (id).expanded (2));
+        addAndMakeVisible (*editor_);
+        editor_->grabKeyboardFocus();
+    }
+
+    /** Programmatic type change, so a host (and the smoke test) can apply the
+        same decision the menu offers. */
+    void setNoteType (int id, int type)
+    {
+        auto* note = findMutable (id);
+        if (readOnly_ || note == nullptr)
+            return;
+        const int clamped = juce::jlimit (1, 3, type);
+        if (note->noteType == clamped)
+            return;
+        note->noteType = clamped;
+        if (onNoteChanged)
+            onNoteChanged (*note);
+        repaint();
+    }
+
+private:
     void drawNote (juce::Graphics& g, const Note& note) const
     {
         const auto bounds = noteBounds (note.id);

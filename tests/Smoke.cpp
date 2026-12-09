@@ -4998,6 +4998,20 @@ int main()
             check (keyPixels > 500,
                    "the selector previews white/blue scale keys, not just black ones");
 
+            // The note menu's decisions must be reachable programmatically:
+            // Disabled / Normal / Linked map to 1 / 2 / 3.
+            roll.setReadOnly (false);
+            roll.setSelectedId (2);
+            roll.setNoteType (2, 1);
+            check (roll.getNotes()[1].noteType == 1,
+                   "the note menu can disable a note");
+            roll.setNoteType (2, 3);
+            check (roll.getNotes()[1].noteType == 3,
+                   "the note menu can link a note to the previous word");
+            roll.setNoteType (2, 2);
+            check (roll.getNotes()[1].noteType == 2,
+                   "the note menu can restore a normal note");
+
             roll.setReadOnly (true);
             const int beforeLocked = roll.getNotes()[1].noteType;
             roll.cycleSelectedNoteType();
