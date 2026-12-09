@@ -580,9 +580,14 @@ public:
             note.id = nextNoteId();
             note.startSec = secondsAtX (event.getPosition().x);
             note.pitch = pitchAtY (event.getPosition().y);
-            // Alt creates a REST (the "Disabled" type) straight away: typing a
-            // silence should not cost a second gesture through the menu.
-            if (event.mods.isAltDown())
+            // A configured modifier creates a REST (the "Disabled" type)
+            // straight away: typing a silence should not cost a second gesture
+            // through the menu.
+            if (restModifier_.isAnyModifierKeyDown()
+                && event.mods.isAltDown() == restModifier_.isAltDown()
+                && event.mods.isCtrlDown() == restModifier_.isCtrlDown()
+                && event.mods.isShiftDown() == restModifier_.isShiftDown()
+                && event.mods.isCommandDown() == restModifier_.isCommandDown())
                 note.noteType = 1;
             note.lengthSec = juce::jmin (0.5,
                 juce::jmax (0.05, spanSeconds() - note.startSec));
@@ -755,6 +760,17 @@ public:
         "Linked" (the same word carried onto this pitch). */
     /** Let the HOST interpret a key first: its Settings page owns the bindings. */
     std::function<bool (const juce::KeyPress&)> onKey;
+
+    /** The modifier that turns a double-click into a REST. Host-owned: the
+        gesture is a configurable binding, not a hard-coded Alt. */
+    void setRestGestureModifier (juce::ModifierKeys keys) noexcept
+    {
+        restModifier_ = keys;
+    }
+    juce::ModifierKeys getRestGestureModifier() const noexcept
+    {
+        return restModifier_;
+    }
 
     /** Nudge the selected note by semitones (used by the host's shortcuts). */
     bool nudgeSelectedPitch (int semitones)
@@ -965,6 +981,7 @@ private:
     int lowPitch_ = 48;
     int highPitch_ = 84;
     int selectedId_ = 0;
+    juce::ModifierKeys restModifier_ { juce::ModifierKeys::altModifier };
     int editedIndex_ = -1;
     Mode mode_ = Mode::PianoRoll;
     bool readOnly_ = false;
