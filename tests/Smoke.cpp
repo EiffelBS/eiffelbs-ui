@@ -5022,6 +5022,23 @@ int main()
                        "an output frame zooms on the zone without being asked");
             }
 
+            // Arrow keys move the selected note; the host hears about it.
+            roll.setSelectedId (2);
+            const int pitchBefore = roll.getNotes()[1].pitch;
+            const float startBefore = roll.getNotes()[1].startSec;
+            roll.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            check (roll.getNotes()[1].pitch == pitchBefore + 1,
+                   "ArrowUp raises the selected note by a semitone");
+            roll.keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            check (roll.getNotes()[1].pitch == pitchBefore,
+                   "ArrowDown lowers it back");
+            roll.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
+            check (roll.getNotes()[1].startSec > startBefore,
+                   "ArrowRight later in time");
+            roll.keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
+            check (std::abs (roll.getNotes()[1].startSec - startBefore) < 1e-4f,
+                   "ArrowLeft restores the position");
+
             roll.setReadOnly (true);
             const int beforeLocked = roll.getNotes()[1].noteType;
             roll.cycleSelectedNoteType();

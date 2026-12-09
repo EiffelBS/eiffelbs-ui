@@ -74,6 +74,8 @@ public:
                     " edge to resize, double-click to edit its syllable."
                     " Double-click empty space to add a note, Delete to remove."
                     " Right-click for Edit and the note Type."
+                    " Arrow keys move the selected note: up/down for pitch,"
+                    " left/right in time (Shift = coarser steps)."
                     " T cycles the selected note's type: lyric, slur, rest.");
         setMouseCursor (juce::MouseCursor::CrosshairCursor);
     }
@@ -525,7 +527,40 @@ public:
             cycleSelectedNoteType();
             return true;
         }
-        return false;
+        // Arrow keys nudge the SELECTED note: up/down for pitch (the gesture
+        // this roll is used for), left/right in time. Shift makes the time
+        // step ten times coarser so a note can be placed on a beat.
+        auto* note = findMutable (selectedId_);
+        if (note == nullptr)
+            return false;
+        const bool coarse = key.getModifiers().isShiftDown();
+        bool moved = false;
+        if (key == juce::KeyPress::upKey)
+        {
+            if (note->pitch < 127) { ++note->pitch; moved = true; }
+        }
+        else if (key == juce::KeyPress::downKey)
+        {
+            if (note->pitch > 0) { --note->pitch; moved = true; }
+        }
+        else if (key == juce::KeyPress::leftKey)
+        {
+            const double step = coarse ? 0.2 : 0.02;
+            note->startSec = juce::jmax (0.0, note->startSec - step);
+            moved = true;
+        }
+        else if (key == juce::KeyPress::rightKey)
+        {
+            const double step = coarse ? 0.2 : 0.02;
+            note->startSec += step;
+            moved = true;
+        }
+        if (! moved)
+            return false;
+        if (onNoteChanged)
+            onNoteChanged (*note);
+        repaint();
+        return true;
     }
 
     // TextEditor::Listener - the inline syllable edit commits on Enter and
@@ -683,14 +718,22 @@ private:
                          : rest ? ebs::vizBg()
                          : slur ? ebs::warning().withAlpha (0.55f)
                          : (selected ? ebs::accent() : ebs::accentSoft());
+        // Selection used to change the FILL of a normal note only, so a slur or
+        // a disabled note gave no feedback at all. It is drawn as a ring on top
+        // of every type instead, which cannot be confused with a state colour.
         const auto edge = note.unresolved ? ebs::danger()
                          : slur ? ebs::warning()
-                         : (selected ? ebs::text() : ebs::accent());
+                         : ebs::accent();
 
-        g.setColour (fill);
+        g.setColour (selected ? fill.brighter (0.25f) : fill);
         g.fillRect (bounds);
         g.setColour (edge);
         g.drawRect (bounds, 1);
+        if (selected)
+        {
+            g.setColour (ebs::text());
+            g.drawRect (bounds.reduced (1), 2);
+        }
         if (drag_.resizeEdge && selected)
         {
             g.setColour (ebs::text());
