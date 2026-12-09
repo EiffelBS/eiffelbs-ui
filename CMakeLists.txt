@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.89.1 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.89.2 LANGUAGES C CXX)
+
+# v0.89.2: OutputFrame enables zoom-on-selection by DEFAULT for every host.
+# The passthrough exists since 0.88.1 but only one tab asked for it, so the
+# gesture silently did nothing in the others.
 
 # v0.89.0: LyricRoll gains a right-click note menu (Edit, then Type with
 # Disabled / Normal / Linked), plus setNoteType() and beginEditFor() so a host

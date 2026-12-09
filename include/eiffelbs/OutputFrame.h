@@ -57,11 +57,17 @@ public:
     explicit OutputFrame (Bindings b);
 
     /** Zoom the waveform onto the selected zone while a zone exists, and
-        restore the whole file when it is cleared. The selector already knows
-        how; a host that wants the behaviour has to ask for it. */
+        restore the whole file when it is cleared. ON by default here: an
+        OUTPUT frame exists to trim a result, so a zone means "this part", and
+        a 2-pixel selection inside a long take is unusable. A host that wants
+        the whole file to stay visible calls this with false. */
     void setAutoZoomToSelection (bool shouldZoom)
     {
         selector.setAutoZoomToSelection (shouldZoom);
+    }
+    bool isAutoZoomToSelection() const
+    {
+        return selector.isAutoZoomToSelection();
     }
 
     void setAudio (const juce::File& wav);
@@ -219,6 +225,10 @@ inline OutputFrame::OutputFrame (Bindings b) : bindings (std::move (b))
     // reference to, and a selector merely added as a sibling has waveRef ==
     // nullptr, so auto-zoom silently did nothing here.
     selector.attach (waveform);
+    // EVERY output frame trims: selecting a zone zooms onto it, the same
+    // gesture the standalone selector offers. Leaving this per-host meant only
+    // one tab had it and the others silently did nothing.
+    selector.setAutoZoomToSelection (true);
     selector.setLabelStripVisible (false);   // the frame owns the zone readout
     // THIS frame is the case the zone belongs to a library: the zone is what
     // the frame exports and what its "Add to ... Library" button files, so

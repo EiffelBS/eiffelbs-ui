@@ -5012,6 +5012,16 @@ int main()
             check (roll.getNotes()[1].noteType == 2,
                    "the note menu can restore a normal note");
 
+            // EVERY output frame trims: the zoom must not depend on a host
+            // remembering to ask for it.
+            {
+                ebs::OutputFrame::Bindings ob;
+                ob.currentWav = [] { return juce::File(); };
+                ebs::OutputFrame frame (std::move (ob));
+                check (frame.isAutoZoomToSelection(),
+                       "an output frame zooms on the zone without being asked");
+            }
+
             roll.setReadOnly (true);
             const int beforeLocked = roll.getNotes()[1].noteType;
             roll.cycleSelectedNoteType();
