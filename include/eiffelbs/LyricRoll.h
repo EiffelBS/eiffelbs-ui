@@ -886,6 +886,10 @@ private:
         const bool selected = note.id == selectedId_;
         const bool rest = note.noteType == 1;
         const bool slur = note.noteType == 3;
+        // The note the playhead is ON: a small lift on the fill and a bright
+        // outline, so following a playback with the eye needs no searching.
+        const bool sounding = playheadSec_ >= note.startSec
+                           && playheadSec_ < note.startSec + note.lengthSec;
         // A slur is the SAME syllable on a new pitch: amber so it reads as
         // "continues here", not as a new lyric and not as a rest.
         // `unresolved` is the host saying "this cell has no valid value yet"
@@ -902,11 +906,17 @@ private:
                          : slur ? ebs::warning()
                          : ebs::accent();
 
-        g.setColour (selected ? fill.brighter (0.25f) : fill);
+        g.setColour (sounding ? fill.brighter (0.45f)
+                              : (selected ? fill.brighter (0.25f) : fill));
         g.fillRect (bounds);
         g.setColour (edge);
         g.drawRect (bounds, 1);
-        if (selected)
+        if (sounding)
+        {
+            g.setColour (ebs::text());
+            g.drawRect (bounds.reduced (1), 2);
+        }
+        if (selected && ! sounding)
         {
             g.setColour (ebs::text());
             g.drawRect (bounds.reduced (1), 2);
