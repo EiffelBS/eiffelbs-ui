@@ -158,6 +158,10 @@ public:
                        // "it painted something" cannot see a pause that fell
                        // through to the stop shape.
                        pause,
+                       // Focus: a ringed crosshair, for "keep the view
+                       // centred on the playhead". A padlock read as
+                       // "locked controls" instead.
+                       focus,
                        // Add / create: the one glyph a button that MAKES a
                        // provider, a model or a template needs. Added rather
                        // than borrowed - `sparkle` means "generate", `save`
@@ -544,6 +548,18 @@ public:
             const float y0  = box.getCentreY() - h * 0.5f;
             p.addRoundedRectangle (x0, y0, bar, h, r);
             p.addRoundedRectangle (x0 + bar + gap, y0, bar, h, r);
+        }
+        else if (s == Shape::focus)
+        {
+            // A CROSSHAIR in a ring: "keep this thing centred". Added for the
+            // playhead-follow toggle, where a padlock read as "locked
+            // controls" instead of "the view tracks the cursor".
+            const float r = iconSide * 0.46f;
+            const auto  c = box.getCentre();
+            p.addEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f)
+                              .withCentre (c));
+            p.addRectangle (c.x - r * 1.35f, c.y - 0.9f, r * 2.7f, 1.8f);
+            p.addRectangle (c.x - 0.9f, c.y - r * 1.35f, 1.8f, r * 2.7f);
         }
         else if (s == Shape::stop || playingToggle)
         {
