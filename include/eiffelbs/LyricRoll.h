@@ -610,13 +610,14 @@ public:
         juce::PopupMenu menu;
         menu.addItem (1, "Edit");
         menu.addSeparator();
-        juce::PopupMenu types;
-        types.addItem (2, "Disabled", true, note.noteType == 1);
-        types.addItem (3, "Normal", true, note.noteType == 2);
-        types.addItem (4, "Linked (variation)", true, note.noteType == 3);
-        menu.addSubMenu ("Type", types);
-        menu.showMenuAsync (juce::PopupMenu::Options()
-                                .withTargetComponent (this),
+        // A CATEGORY (section header), not a submenu: the author asked for the
+        // "Cleanup" shape of the gear menu, where the heading labels the rows
+        // below it in the same popup.
+        menu.addSectionHeader ("Type");
+        menu.addItem (2, "Disabled", true, note.noteType == 1);
+        menu.addItem (3, "Normal", true, note.noteType == 2);
+        menu.addItem (4, "Linked (variation)", true, note.noteType == 3);
+        menu.showMenuAsync (juce::PopupMenu::Options(),
                             [this, id = note.id] (int choice)
         {
             if (choice == 1) { beginEditFor (id); return; }

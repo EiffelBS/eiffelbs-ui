@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.89.0 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.89.1 LANGUAGES C CXX)
 
 # v0.89.0: LyricRoll gains a right-click note menu (Edit, then Type with
 # Disabled / Normal / Linked), plus setNoteType() and beginEditFor() so a host
