@@ -203,7 +203,11 @@ public:
         {
             if (! std::isfinite (at) || at < 0.0)
                 return juce::Rectangle<int>();
-            const int x = xAtSeconds (at);
+            const double span = spanSeconds() > 0.0 ? spanSeconds() : 1.0;
+            const auto gi = gridBounds();
+            const float xf = gi.getX()
+                           + (float) (at / span) * (float) gi.getWidth();
+            const int x = (int) std::floor (xf);
             return juce::Rectangle<int> (x - 4, 0, 9, getHeight());
         };
         auto dirty = band (previous).getUnion (band (playheadSec_));
@@ -1023,9 +1027,17 @@ private:
     {
         if (playheadSec_ < 0.0 || playheadSec_ > spanSeconds())
             return;
-        const int x = xAtSeconds (playheadSec_);
+        // SUB-PIXEL. A whole-pixel line moves in 1-px steps, and at a typical
+        // 50 px/s that is a step every 20 ms: the cursor visibly stutters even
+        // though the clock is smooth. Drawn as a thin rectangle at a
+        // fractional x, the motion is continuous.
+        const double seconds = spanSeconds() > 0.0 ? spanSeconds() : 1.0;
+        const auto gridF = grid.toFloat();
+        const float x = gridF.getX()
+                      + (float) (playheadSec_ / seconds) * gridF.getWidth();
         g.setColour (ebs::danger().withAlpha (0.8f));
-        g.drawVerticalLine (x, grid.getY(), grid.getBottom());
+        g.fillRect (juce::Rectangle<float> (x - 0.5f, gridF.getY(),
+                                            1.4f, gridF.getHeight()));
     }
 
     std::vector<Note> notes_;
