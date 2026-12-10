@@ -1096,7 +1096,7 @@ private:
         g.drawRect (bounds, 1);
         if (sounding)
         {
-            g.setColour (ebs::text());
+            g.setColour (ebs::danger());          // the playhead's own colour
             g.drawRect (bounds.reduced (1), 2);
         }
         if (selected && ! sounding)
@@ -1172,7 +1172,15 @@ private:
         const float x = gridF.getX()
                       + (float) ((playheadSec_ - viewStartSec_) / viewSpanSec())
                         * gridF.getWidth();
-        g.setColour (ebs::danger().withAlpha (0.8f));
+        const float tail = juce::jmin (18.0f, gridF.getWidth() * 0.02f);
+        for (float t = tail; t > 0.0f; t -= 3.0f)
+        {
+            const float alpha = 0.18f * (1.0f - t / tail);
+            g.setColour (ebs::danger().withAlpha (alpha));
+            g.fillRect (juce::Rectangle<float> (x - t, gridF.getY(), 3.0f,
+                                                gridF.getHeight()));
+        }
+        g.setColour (ebs::danger().withAlpha (0.85f));
         g.fillRect (juce::Rectangle<float> (x - 0.5f, gridF.getY(),
                                             1.4f, gridF.getHeight()));
     }
