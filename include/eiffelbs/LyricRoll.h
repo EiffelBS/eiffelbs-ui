@@ -186,6 +186,12 @@ public:
     }
     int getSelectedId() const noexcept { return selectedId_; }
 
+    /** Total milliseconds spent inside paint() since the last reset: with
+        the count, a host can tell "expensive paint" from "paint never
+        called". */
+    double takePaintMs() const noexcept { return paintMsTotal_; }
+    void resetPaintMs() noexcept { paintMsTotal_ = 0.0; }
+
     /** How many times this component has painted; a host measuring the
         cost of a 60 Hz cursor reads it and resets it. */
     int takePaintCount() const noexcept { return paintCount_; }
@@ -432,6 +438,11 @@ public:
     void paint (juce::Graphics& g) override
     {
         ++paintCount_;
+        const double paintStart = juce::Time::getMillisecondCounterHiRes();
+        struct PaintTimer {
+            double started; double& total;
+            ~PaintTimer() { total += juce::Time::getMillisecondCounterHiRes() - started; }
+        } paintTimer { paintStart, paintMsTotal_ };
         const auto grid = gridBounds();
         if (grid.isEmpty())
             return;
@@ -1096,6 +1107,7 @@ private:
     double totalSec_ = 0.0;
     double playheadSec_ = -1.0;
     int paintCount_ = 0;
+    double paintMsTotal_ = 0.0;
     juce::Image background_;      // static layer, blitted per frame
     bool backgroundDirty_ = true;
     int lowPitch_ = 48;
