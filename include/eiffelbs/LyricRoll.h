@@ -234,7 +234,11 @@ public:
                            + (float) ((at - viewStartSec_) / viewSpanSec())
                              * (float) gi.getWidth();
             const int x = (int) std::floor (xf);
-            return juce::Rectangle<int> (x - 4, 0, 9, getHeight());
+            // The band must cover the cursor's TAIL as well as its line: a
+            // trail wider than the repainted strip is never cleaned, and the
+            // screen fills with the columns of every position it passed.
+            const int tail = 22;
+            return juce::Rectangle<int> (x - tail, 0, tail + 8, getHeight());
         };
         auto dirty = band (previous).getUnion (band (playheadSec_));
         const auto around = [this] (double at)
