@@ -440,13 +440,25 @@ public:
             || background_.getWidth() != getWidth()
             || background_.getHeight() != getHeight())
         {
-            background_ = juce::Image (juce::Image::ARGB, getWidth(),
+            background_ = juce::Image (juce::Image::RGB, getWidth(),
                                        getHeight(), true);
             juce::Graphics bg (background_);
             drawBackground (bg);
             backgroundDirty_ = false;
         }
-        g.drawImageAt (background_, 0, 0);
+        {
+            // Copy only what is being repainted. The layer spans the whole
+            // zoomed roll; blitting all of it every frame was the remaining
+            // ~16 ms, which is why the paints stayed at half the tick rate.
+            const auto clip = g.getClipBounds().getIntersection (
+                background_.getBounds());
+            if (! clip.isEmpty())
+                g.drawImage (background_,
+                             clip.getX(), clip.getY(),
+                             clip.getWidth(), clip.getHeight(),
+                             clip.getX(), clip.getY(),
+                             clip.getWidth(), clip.getHeight());
+        }
 
         if (mode_ == Mode::SyllableStrip)
             return;
