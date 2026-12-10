@@ -293,8 +293,19 @@ public:
     void setViewStart (double startSec)
     {
         const double limit = juce::jmax (0.0, spanSeconds() - viewSpanSec());
-        const double next = juce::jlimit (0.0, limit, startSec);
-        if (std::abs (next - viewStartSec_) < 1e-9)
+        double next = juce::jlimit (0.0, limit, startSec);
+        // ALIGN the window to whole pixels. The notes then land on integer
+        // positions and their syllabICS stop shimmering between frames, while
+        // the playhead - drawn from its own fractional time - keeps gliding.
+        // A window that moves by fractions re-rasterises every glyph each
+        // frame, which reads as vibration even when the frame rate is fine.
+        if (const int w = gridBounds().getWidth(); w > 0)
+        {
+            const double perPixel = viewSpanSec() / (double) w;
+            next = std::round (next / perPixel) * perPixel;
+            next = juce::jlimit (0.0, limit, next);
+        }
+        if (std::abs (next - viewStartSec_) < 1e-12)
             return;
         viewStartSec_ = next;
         backgroundDirty_ = true;
