@@ -229,10 +229,10 @@ public:
         {
             if (! std::isfinite (at) || at < 0.0)
                 return juce::Rectangle<int>();
-            const double span = spanSeconds() > 0.0 ? spanSeconds() : 1.0;
             const auto gi = gridBounds();
             const float xf = gi.getX()
-                           + (float) (at / span) * (float) gi.getWidth();
+                           + (float) ((at - viewStartSec_) / viewSpanSec())
+                             * (float) gi.getWidth();
             const int x = (int) std::floor (xf);
             return juce::Rectangle<int> (x - 4, 0, 9, getHeight());
         };
@@ -285,6 +285,39 @@ public:
                               .withTrimmedTop (rulerHeight);
     }
 
+    /** The VISIBLE window, the way OpenVoxTuner paints its roll: the
+        component keeps the viewport's size and the drawing is offset, instead
+        of a huge child being scrolled by a Viewport. A Viewport can only move
+        by whole pixels and repaints its whole visible area per scroll, which
+        made a centred playhead stutter no matter how cheap the drawing was. */
+    void setViewStart (double startSec)
+    {
+        const double limit = juce::jmax (0.0, spanSeconds() - viewSpanSec());
+        const double next = juce::jlimit (0.0, limit, startSec);
+        if (std::abs (next - viewStartSec_) < 1e-9)
+            return;
+        viewStartSec_ = next;
+        backgroundDirty_ = true;
+        repaint();
+    }
+
+    void setViewSpan (double spanSec)
+    {
+        const double next = juce::jlimit (0.05, juce::jmax (0.05, spanSeconds()),
+                                          spanSec);
+        if (std::abs (next - viewSpanSec_) < 1e-9)
+            return;
+        viewSpanSec_ = next;
+        backgroundDirty_ = true;
+        repaint();
+    }
+
+    double viewStartSec() const noexcept { return viewStartSec_; }
+    double viewSpanSec() const noexcept
+    {
+        return viewSpanSec_ > 0.0 ? viewSpanSec_ : spanSeconds();
+    }
+
     double spanSeconds() const noexcept
     {
         if (totalSec_ > 0.0)
@@ -300,9 +333,10 @@ public:
         const auto grid = gridBounds();
         if (grid.getWidth() <= 0)
             return 0.0;
+        const double fraction = juce::jlimit (
+            0.0, 1.0, (double) (x - grid.getX()) / (double) grid.getWidth());
         return juce::jlimit (0.0, spanSeconds(),
-                             (double) (x - grid.getX())
-                             / (double) grid.getWidth() * spanSeconds());
+                             viewStartSec_ + fraction * viewSpanSec());
     }
 
     int xAtSeconds (double seconds) const noexcept
@@ -311,7 +345,8 @@ public:
         if (grid.getWidth() <= 0 || spanSeconds() <= 0.0)
             return grid.getX();
         return grid.getX() + juce::roundToInt (
-            juce::jlimit (0.0, 1.0, seconds / spanSeconds())
+            juce::jlimit (0.0, 1.0,
+                          (seconds - viewStartSec_) / viewSpanSec())
             * (double) grid.getWidth());
     }
 
@@ -427,8 +462,9 @@ public:
 
         g.setFont (ebs::fontHint());
         g.setColour (ebs::textDim());
-        const int step = juce::jmax (1, (int) std::ceil (spanSeconds() / 8.0));
-        for (int s2 = 0; s2 <= (int) std::ceil (spanSeconds()); s2 += step)
+        const int step = juce::jmax (1, (int) std::ceil (viewSpanSec() / 8.0));
+        for (int s2 = (int) std::floor (viewStartSec());
+             s2 <= (int) std::ceil (viewStartSec_ + viewSpanSec()); s2 += step)
         {
             const int x = xAtSeconds ((double) s2);
             g.drawVerticalLine (x, 0, grid.getY());
@@ -598,6 +634,19 @@ public:
 
     /** The resize edge must ANNOUNCE itself: a drag zone nobody can see is a
         feature nobody finds. */
+    void mouseWheelMove (const juce::MouseEvent& event,
+                         const juce::MouseWheelDetails& wheel) override
+    {
+        // The component IS the viewport now, so the wheel pans it here.
+        if (std::abs (wheel.deltaX) > std::abs (wheel.deltaY)
+            || event.mods.isShiftDown())
+            setViewStart (viewStartSec_
+                          - (double) wheel.deltaX * viewSpanSec() * 0.5);
+        else
+            setViewStart (viewStartSec_
+                          - (double) wheel.deltaY * viewSpanSec() * 0.5);
+    }
+
     void mouseMove (const juce::MouseEvent& event) override
     {
         if (readOnly_)
@@ -1094,16 +1143,17 @@ private:
 
     void drawPlayhead (juce::Graphics& g, juce::Rectangle<int> grid) const
     {
-        if (playheadSec_ < 0.0 || playheadSec_ > spanSeconds())
+        if (playheadSec_ < 0.0 || playheadSec_ < viewStartSec_
+            || playheadSec_ > viewStartSec_ + viewSpanSec())
             return;
         // SUB-PIXEL. A whole-pixel line moves in 1-px steps, and at a typical
         // 50 px/s that is a step every 20 ms: the cursor visibly stutters even
         // though the clock is smooth. Drawn as a thin rectangle at a
         // fractional x, the motion is continuous.
-        const double seconds = spanSeconds() > 0.0 ? spanSeconds() : 1.0;
         const auto gridF = grid.toFloat();
         const float x = gridF.getX()
-                      + (float) (playheadSec_ / seconds) * gridF.getWidth();
+                      + (float) ((playheadSec_ - viewStartSec_) / viewSpanSec())
+                        * gridF.getWidth();
         g.setColour (ebs::danger().withAlpha (0.8f));
         g.fillRect (juce::Rectangle<float> (x - 0.5f, gridF.getY(),
                                             1.4f, gridF.getHeight()));
@@ -1112,6 +1162,8 @@ private:
     std::vector<Note> notes_;
     double totalSec_ = 0.0;
     double playheadSec_ = -1.0;
+    double viewStartSec_ = 0.0;
+    double viewSpanSec_ = 0.0;     // 0 = the whole clip
     int paintCount_ = 0;
     int repaintRequests_ = 0;
     double paintMsTotal_ = 0.0;
