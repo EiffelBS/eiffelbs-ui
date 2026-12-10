@@ -294,17 +294,11 @@ public:
     {
         const double limit = juce::jmax (0.0, spanSeconds() - viewSpanSec());
         double next = juce::jlimit (0.0, limit, startSec);
-        // ALIGN the window to whole pixels. The notes then land on integer
-        // positions and their syllabICS stop shimmering between frames, while
-        // the playhead - drawn from its own fractional time - keeps gliding.
-        // A window that moves by fractions re-rasterises every glyph each
-        // frame, which reads as vibration even when the frame rate is fine.
-        if (const int w = gridBounds().getWidth(); w > 0)
-        {
-            const double perPixel = viewSpanSec() / (double) w;
-            next = std::round (next / perPixel) * perPixel;
-            next = juce::jlimit (0.0, limit, next);
-        }
+        // NOTE: snapping the window to whole pixels was tried and removed. It
+        // avoided glyph shimmer but added one pixel of quantisation per frame,
+        // which on a 30 Hz transport reads as a visible step - the opposite of
+        // what it was for. OpenVoxTuner keeps its offset fractional, and so do
+        // we.
         if (std::abs (next - viewStartSec_) < 1e-12)
             return;
         viewStartSec_ = next;
