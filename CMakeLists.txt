@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.91.3 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.91.4 LANGUAGES C CXX)
 
 # v0.89.2: OutputFrame enables zoom-on-selection by DEFAULT for every host.
 # The passthrough exists since 0.88.1 but only one tab asked for it, so the

@@ -408,8 +408,17 @@ public:
                         juce::jmax (12, pianoWidth()), rulerHeight - 2,
                         juce::Justification::left);
         }
+        // CULL, then draw. Without this the component SHAPED every syllable on
+        // every frame even when the band being repainted held one note: at
+        // 60 Hz on a long take that is what made a scrolling roll both stutter
+        // and render torn text.
+        const auto clip = g.getClipBounds();
         for (const auto& note : notes_)
+        {
+            if (! noteBounds (note.id).intersects (clip))
+                continue;
             drawNote (g, note);
+        }
 
         drawPlayhead (g, grid);
     }
