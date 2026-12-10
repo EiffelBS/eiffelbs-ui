@@ -294,11 +294,16 @@ public:
     {
         const double limit = juce::jmax (0.0, spanSeconds() - viewSpanSec());
         double next = juce::jlimit (0.0, limit, startSec);
-        // NOTE: snapping the window to whole pixels was tried and removed. It
-        // avoided glyph shimmer but added one pixel of quantisation per frame,
-        // which on a 30 Hz transport reads as a visible step - the opposite of
-        // what it was for. OpenVoxTuner keeps its offset fractional, and so do
-        // we.
+        // ALIGN the window to whole pixels: the syllables then stand still
+        // relative to the grid, and the playhead - drawn from its own
+        // fractional time - still glides. Kept because the alternative was
+        // judged no better and this one is calm with the text.
+        if (const int w = gridBounds().getWidth(); w > 0)
+        {
+            const double perPixel = viewSpanSec() / (double) w;
+            next = std::round (next / perPixel) * perPixel;
+            next = juce::jlimit (0.0, limit, next);
+        }
         if (std::abs (next - viewStartSec_) < 1e-12)
             return;
         viewStartSec_ = next;
