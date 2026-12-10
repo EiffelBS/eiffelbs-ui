@@ -532,8 +532,16 @@ public:
         // 60 Hz on a long take that is what made a scrolling roll both stutter
         // and render torn text.
         const auto clip = g.getClipBounds();
+        const double windowStart = viewStartSec_;
+        const double windowEnd = viewStartSec_ + viewSpanSec();
         for (const auto& note : notes_)
         {
+            // Outside the window entirely: gone. Clamping its position to the
+            // edge (which is what xAtSeconds does) left a one-pixel coloured
+            // sliver stuck to the border instead of scrolling away.
+            if (note.startSec + note.lengthSec <= windowStart
+                || note.startSec >= windowEnd)
+                continue;
             if (! noteBounds (note.id).intersects (clip))
                 continue;
             drawNote (g, note);
