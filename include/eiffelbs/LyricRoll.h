@@ -182,6 +182,16 @@ public:
     }
     int getSelectedId() const noexcept { return selectedId_; }
 
+    /** How many times this component has painted; a host measuring the
+        cost of a 60 Hz cursor reads it and resets it. */
+    int takePaintCount() const noexcept { return paintCount_; }
+    int resetPaintCount() noexcept
+    {
+        const int was = paintCount_;
+        paintCount_ = 0;
+        return was;
+    }
+
     /** An optional playhead, driven by the host's transport. No timer here.
 
         The repaint is INCREMENTAL: a 60 Hz cursor that repaints the whole
@@ -353,6 +363,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        ++paintCount_;
         g.fillAll (ebs::bgPanel());
         const auto grid = gridBounds();
         if (grid.isEmpty())
@@ -1043,6 +1054,7 @@ private:
     std::vector<Note> notes_;
     double totalSec_ = 0.0;
     double playheadSec_ = -1.0;
+    int paintCount_ = 0;
     int lowPitch_ = 48;
     int highPitch_ = 84;
     int selectedId_ = 0;
