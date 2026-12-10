@@ -253,7 +253,7 @@ inline OutputFrame::OutputFrame (Bindings b) : bindings (std::move (b))
             const auto from = juce::jmax (0.0, seconds);
             bindings.onPlayFile (file, from);
             playingNow = true;
-            startTimerHz (30);
+            startTimerHz (60);
             updateTransport();
         }
     };
@@ -467,7 +467,7 @@ inline void OutputFrame::playFrom (double secondsSec)
     playingNow = true;
     graceTicks = 0;
     updateTransport();
-    startTimerHz (30);
+    startTimerHz (60);
 }
 
 inline void OutputFrame::timerCallback()
@@ -480,7 +480,7 @@ inline void OutputFrame::timerCallback()
     const auto pos = bindings.position ? bindings.position() : -1.0;
     if (pos < 0.0)
     {
-        if (++graceTicks < 4)
+        if (++graceTicks < 8)   // ~133 ms at the 60 Hz poll, as at 30 Hz with 4
             return;
         playingNow = false;
         stopTimer();

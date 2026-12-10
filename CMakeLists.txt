@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.9 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.10 LANGUAGES C CXX)
+
+# v0.93.10: OutputFrame polls its transport position at 60 Hz requested
+# instead of 30 Hz (the callback only forwards the position; paints are
+# presentation-paced and Waveform extrapolates between samples, so the
+# green edge glides). The no-position grace doubles in ticks to keep the
+# same ~133 ms.
 
 # v0.93.9: Waveform extrapolates the painted playhead between host samples
 # (rate measured from successive accepted setPlayhead calls, 50 ms horizon
