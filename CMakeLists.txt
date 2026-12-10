@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.7 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.8 LANGUAGES C CXX)
+
+# v0.93.8: Waveform's played edge and playhead line are drawn at fractional
+# x (full columns clipped as before, the one partial column at true coverage
+# alpha, the line a thin fractional rect) so the green edge glides instead
+# of stepping 1 px at wide-widget zooms. Integer-position renders are
+# unchanged in coverage terms; pixels move only at fractional edges.
 
 # v0.93.7: ebs::ScrollMetrics (include/eiffelbs/ScrollMetrics.h) - one
 # replayable measurement protocol for scrolling surfaces: driver ticks,

@@ -530,6 +530,21 @@ namespace ebs
                 area.getWidth() * (reversed ? 1.0 - frac : frac));
         }
 
+        /** seconds -> x, fractional: the playhead edge placement. */
+        float secondsToXFloat (double seconds) const noexcept
+        {
+            const auto area = paintArea();
+            const double first = viewStartSeconds();
+            const double last = viewEndSeconds();
+            if (last <= first)
+                return (float) area.getX();
+            const double frac = juce::jlimit (0.0, 1.0,
+                (seconds - first) / (last - first));
+            return (float) area.getX()
+                 + (float) area.getWidth()
+                     * (float) (reversed ? 1.0 - frac : frac);
+        }
+
         // === Paint ==========================================================
 
         void paint (juce::Graphics& g) override
@@ -594,40 +609,78 @@ namespace ebs
                     const double from = juce::jlimit (viewFirst, viewLast,
                                                       fillStartSec);
                     const int startX = secondsToX (from);
-                    const int playedW = juce::jmax (0,
-                        secondsToX (t) - startX + 1);
-                    if (playedW > 0 && t > from)
+                    // SUB-PIXEL edge (the LyricRoll lesson): at wide-widget
+                    // zooms an integer boundary steps 1 px every few paints,
+                    // which reads as crans on the green edge and on the line.
+                    // JUCE clips are integer rects, so the fully-covered span
+                    // is drawn clipped as before and the ONE partial column
+                    // at the playhead edge is drawn again at its true
+                    // coverage alpha over the accent trace. The line itself
+                    // is a thin fractional rect centred on the edge.
+                    const float edgeX = secondsToXFloat (t);
+                    const float lo = juce::jmin ((float) startX, edgeX);
+                    const float hi = juce::jmax ((float) startX, edgeX);
+                    const int fullL = (int) std::ceil (lo);
+                    const int fullR = (int) std::floor (hi);
+                    auto drawPlayedSpan = [&] (juce::Rectangle<int> clip,
+                                               juce::Colour colour)
                     {
+                        if (clip.isEmpty())
+                            return;
+                        g.saveState();
+                        g.reduceClipRegion (clip);
                         if (gainEnvelope != nullptr)
                         {
-                            g.saveState();
-                            g.reduceClipRegion (juce::Rectangle<int> (
-                                startX, area.getY(), playedW,
-                                area.getHeight()));
-                            drawEnvelopeTrace (g, area, played, true);
-                            g.restoreState();
+                            drawEnvelopeTrace (g, area, colour, true);
                         }
                         else
                         {
-                            g.saveState();
-                            g.reduceClipRegion (juce::Rectangle<int> (
-                                startX, area.getY(), playedW,
-                                area.getHeight()));
                             if (reversed)
                                 g.addTransform (juce::AffineTransform::scale (
                                     -1.0f, 1.0f).translated (
                                         (float) (area.getX() + area.getRight()),
                                         0.0f));
-                            g.setColour (played);
+                            g.setColour (colour);
                             thumbnail.drawChannels (g, area, viewFirst,
                                                     viewLast,
                                                     kThumbnailGain * baseGain);
-                            g.restoreState();
+                        }
+                        g.restoreState();
+                    };
+                    if (t > from)
+                    {
+                        drawPlayedSpan (juce::Rectangle<int> (
+                                            fullL, area.getY(),
+                                            fullR - fullL, area.getHeight()),
+                                        played);
+                        // The partial column sits at the playhead edge: the
+                        // right side normally, the left when reversed (the
+                        // fill start stays integer by construction).
+                        if (edgeX > (float) startX)
+                        {
+                            const int col = (int) std::floor (hi);
+                            const float coverage = hi - (float) col;
+                            if (coverage > 0.001f)
+                                drawPlayedSpan (juce::Rectangle<int> (
+                                                    col, area.getY(), 1,
+                                                    area.getHeight()),
+                                                played.withMultipliedAlpha (coverage));
+                        }
+                        else if (edgeX < (float) startX)
+                        {
+                            const int col = (int) std::floor (lo);
+                            const float coverage = (float) (col + 1) - lo;
+                            if (coverage > 0.001f)
+                                drawPlayedSpan (juce::Rectangle<int> (
+                                                    col, area.getY(), 1,
+                                                    area.getHeight()),
+                                                played.withMultipliedAlpha (coverage));
                         }
                     }
                     g.setColour (played);
-                    g.fillRect (secondsToX (t), area.getY(), 1,
-                                area.getHeight());
+                    g.fillRect (juce::Rectangle<float> (edgeX - 0.5f,
+                                                        (float) area.getY(), 1.4f,
+                                                        (float) area.getHeight()));
                 }
             }
             else if (ready == ReadyState::Loading)

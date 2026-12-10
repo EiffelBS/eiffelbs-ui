@@ -33,6 +33,7 @@
 #include <eiffelbs/eiffelbs.h>
 // Opt-in header (not in the umbrella): the waveform owns an AudioThumbnail.
 #include <eiffelbs/Waveform.h>
+#include <juce_audio_formats/juce_audio_formats.h>   // WavAudioFormat for the DC-buffer check below
 
 #include <cmath>
 #include <cstdio>
@@ -62,6 +63,11 @@ namespace
     {
         using ebs::IconButton::IconButton;
         using ebs::IconButton::paint;
+    };
+    // Waveform keeps paint() private; same using-declaration lift as above.
+    struct PaintableWaveform : ebs::Waveform
+    {
+        using juce::Component::paint;
     };
 
     void check (bool ok, const char* what)
@@ -4798,6 +4804,69 @@ int main()
             w.setDragXForTest (123.75f);
             check (std::abs (w.dragXForTest() - 123.75f) < 1.0e-4f,
                    "a waveform drag keeps its sub-pixel anchor, so the edge tracks the pointer");
+        }
+
+        {
+            // Sub-pixel played edge: two fresh widgets whose playheads sit
+            // 0.4 px apart. The lime line's alpha-weighted centroid in the
+            // trace-free top rows must move right with the fractional edge -
+            // an integer line would land both on the same pixel.
+            const auto wavFile = juce::File::createTempFile (".wav");
+            wavFile.deleteFile();
+            bool wroteWav = false;
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> writer (
+                    wav.createWriterFor (new juce::FileOutputStream (wavFile),
+                                         44100.0, 1, 16, {}, 0));
+                if (writer != nullptr)
+                {
+                    juce::AudioBuffer<float> buf (1, 88200);
+                    auto* samples = buf.getWritePointer (0);
+                    std::fill (samples, samples + 88200, 0.5f);
+                    wroteWav = writer->writeFromAudioSampleBuffer (buf, 0, 88200);
+                }
+            }
+            check (wroteWav, "smoke writes its DC wav for the waveform edge check");
+
+            auto topLineCentroidX = [&] (double playheadSec)
+            {
+                PaintableWaveform w;
+                w.setSize (400, 40);
+                w.setPlayedColour (juce::Colours::lime);
+                w.setAccent (juce::Colours::blue);
+                w.setBackgroundVisible (false);
+                w.setSource (wavFile);
+                // No dispatch loop in the smoke: fire due timers by hand
+                // while the thumbnail loader thread finishes the tiny file.
+                for (int i = 0; i < 200
+                     && w.readyState() != ebs::Waveform::ReadyState::Ready; ++i)
+                {
+                    juce::Timer::callPendingTimersSynchronously();
+                    juce::Thread::sleep (10);
+                }
+                w.setPlayhead (playheadSec, ebs::Waveform::PlayheadState::Playing);
+                const auto img = renderOnClear (400, 40, [&] (juce::Graphics& g)
+                    { w.paint (g); });
+                double sumWX = 0.0, sumW = 0.0;
+                for (int y = 1; y < 9; ++y)
+                    for (int x = 0; x < img.getWidth(); ++x)
+                    {
+                        const auto px = img.getPixelAt (x, y);
+                        const double weight = (double) px.getGreen()
+                                            * (double) px.getAlpha() / 255.0;
+                        sumWX += weight * (double) x;
+                        sumW += weight;
+                    }
+                return sumW > 0.0 ? sumWX / sumW : -1.0;
+            };
+            const double centA = topLineCentroidX (0.5015);
+            const double centB = topLineCentroidX (0.5035);
+            std::printf ("[INFO] waveform line centroids: %.3f -> %.3f (%d ready)\n",
+                         centA, centB, wroteWav ? 1 : 0);
+            check (centA > 0.0 && centB > centA + 0.01,
+                   "the waveform playhead line sits at a fractional x");
+            wavFile.deleteFile();
         }
 
         // v0.84.8 LyricRoll: a reusable note + syllable roll. The mapping is
