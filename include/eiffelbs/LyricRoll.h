@@ -195,6 +195,11 @@ public:
     /** How many times this component has painted; a host measuring the
         cost of a 60 Hz cursor reads it and resets it. */
     int takePaintCount() const noexcept { return paintCount_; }
+    /** How many repaints the playhead ASKED for: the number the peer
+        actually granted is takePaintCount(). */
+    int takeRepaintRequests() const noexcept { return repaintRequests_; }
+    void resetRepaintRequests() noexcept { repaintRequests_ = 0; }
+
     int resetPaintCount() noexcept
     {
         const int was = paintCount_;
@@ -211,6 +216,7 @@ public:
         repainted. */
     void setPlayheadSec (double seconds) noexcept
     {
+        ++repaintRequests_;
         const double previous = playheadSec_;
         playheadSec_ = (std::isfinite (seconds) && seconds >= 0.0)
                            ? seconds : -1.0;
@@ -1107,6 +1113,7 @@ private:
     double totalSec_ = 0.0;
     double playheadSec_ = -1.0;
     int paintCount_ = 0;
+    int repaintRequests_ = 0;
     double paintMsTotal_ = 0.0;
     juce::Image background_;      // static layer, blitted per frame
     bool backgroundDirty_ = true;
