@@ -33,6 +33,7 @@
 
 #include <eiffelbs/Fonts.h>
 #include <eiffelbs/PianoGutter.h>
+#include <eiffelbs/ScrollMetrics.h>
 #include <eiffelbs/Theme.h>
 
 #include <algorithm>
@@ -207,6 +208,14 @@ public:
         return was;
     }
 
+    /** The shared scroll harness (ebs::ScrollMetrics): every playhead
+        repaint request and every paint() lands here, with durations and
+        inter-paint gaps, so a host log line can report paintMs p95 and the
+        request-to-paint latency instead of an average alone. Additive: the
+        counters above keep their exact historic meaning. */
+    ScrollMetrics& getScrollMetrics() noexcept { return scrollMetrics_; }
+    const ScrollMetrics& getScrollMetrics() const noexcept { return scrollMetrics_; }
+
     /** An optional playhead, driven by the host's transport. No timer here.
 
         The repaint is INCREMENTAL: a 60 Hz cursor that repaints the whole
@@ -217,6 +226,7 @@ public:
     void setPlayheadSec (double seconds) noexcept
     {
         ++repaintRequests_;
+        scrollMetrics_.recordRepaintRequest();
         const double previous = playheadSec_;
         playheadSec_ = (std::isfinite (seconds) && seconds >= 0.0)
                            ? seconds : -1.0;
@@ -312,6 +322,7 @@ public:
             return;
         viewStartSec_ = next;
         backgroundDirty_ = true;
+        scrollMetrics_.recordRepaintRequest();
         repaint();
     }
 
@@ -493,6 +504,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const ScrollMetrics::PaintScope scrollPaintScope (scrollMetrics_);
         ++paintCount_;
         const double paintStart = juce::Time::getMillisecondCounterHiRes();
         struct PaintTimer {
@@ -503,12 +515,19 @@ public:
         if (grid.isEmpty())
             return;
 
-        if (backgroundDirty_ || background_.isNull()
-            || background_.getWidth() != getWidth()
-            || background_.getHeight() != getHeight())
-        {
+        // Reuse the image allocation when only the CONTENT went stale (a
+        // centre-follow scroll marks it dirty every frame): allocating a
+        // fresh component-sized image per paint is pure overhead there.
+        // drawBackground fillAll()s first, so redrawing into the existing
+        // image covers every stale pixel.
+        const bool recreated = background_.isNull()
+                            || background_.getWidth() != getWidth()
+                            || background_.getHeight() != getHeight();
+        if (recreated)
             background_ = juce::Image (juce::Image::RGB, getWidth(),
                                        getHeight(), true);
+        if (backgroundDirty_ || recreated)
+        {
             juce::Graphics bg (background_);
             drawBackground (bg);
             backgroundDirty_ = false;
@@ -1197,6 +1216,7 @@ private:
     int paintCount_ = 0;
     int repaintRequests_ = 0;
     double paintMsTotal_ = 0.0;
+    ScrollMetrics scrollMetrics_;
     juce::Image background_;      // static layer, blitted per frame
     bool backgroundDirty_ = true;
     int lowPitch_ = 48;

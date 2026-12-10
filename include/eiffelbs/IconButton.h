@@ -365,6 +365,16 @@ public:
         repaint();
     }
 
+    /** Where the focus glyph's vertical bar stands between its lines, as a
+        fraction of the line width: 0.5 (the default, byte-identical pixels)
+        is the centred playhead; ~0.75 reads as a cursor near the right
+        edge of a page. Only the focus shape reads this. */
+    void setPlayheadBarFraction (float fraction)
+    {
+        playheadBarFraction = juce::jlimit (0.0f, 1.0f, fraction);
+        repaint();
+    }
+
     void setShape (Shape s)
     {
         if (s == shape)
@@ -660,9 +670,8 @@ public:
             const float barW = juce::jmax (1.5f, s * 0.14f);
             g.setColour (accentColour);
             g.fillRect (juce::Rectangle<float> (
-                box.getCentreX() - barW * 0.5f,
+                x0 + w * playheadBarFraction - barW * 0.5f,
                 box.getY() + s * 0.12f, barW, s * 0.76f));
-            juce::ignoreUnused (x0);
         }
     }
 
@@ -765,6 +774,7 @@ private:
 
     Shape shape = Shape::play;
     juce::Colour accentColour { 0x00000000 };
+    float playheadBarFraction = 0.5f;   // focus glyph only, see the setter
     juce::Colour icon { accent() };       // theme accent default
     bool filled = true;                   // star only: filled vs outline
     bool framed = false;                  // real-button chrome mode

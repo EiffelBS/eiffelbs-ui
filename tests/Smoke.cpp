@@ -4912,6 +4912,75 @@ int main()
                    "a scale highlight paints without disturbing the grid");
             roll.setScale (0, {});
             roll.setPianoVisible (true);
+            check (roll.getScrollMetrics().getPaintCount() >= 5,
+                   "the roll records its paints into the shared scroll harness");
+
+            // ScrollMetrics: deterministic timestamps, one tick + one paint
+            // every 10 ms, a 2 ms paint starting 1 ms after its request.
+            // takeSnapshot must READ before it resets - the reset-then-read
+            // order is what produced two false "zero" readings by hand.
+            {
+                ebs::ScrollMetrics m;
+                m.reset (1000.0);
+                for (int i = 0; i < 100; ++i)
+                {
+                    const double t = 1000.0 + (double) i * 10.0;
+                    m.recordTick (t);
+                    m.recordRepaintRequest (t);
+                    const double begin = m.recordPaintBegin (t + 1.0);
+                    m.recordPaintEnd (begin, t + 3.0);
+                }
+                const auto snap = m.takeSnapshot (2000.0);
+                check (snap.ticks == 100 && snap.repaintRequests == 100
+                       && snap.paints == 100,
+                       "scroll metrics count ticks, requests and paints");
+                check (std::abs (snap.measuredSec - 1.0) < 1.0e-9
+                       && std::abs (snap.paintsPerSec() - 100.0) < 1.0e-9,
+                       "scroll metrics derive the rate from the measured window");
+                check (std::abs (snap.paintMsMean - 2.0) < 1.0e-9
+                       && std::abs (snap.paintMsP95 - 2.0) < 1.0e-9
+                       && std::abs (snap.paintMsMax - 2.0) < 1.0e-9,
+                       "scroll metrics report the paint duration distribution");
+                check (std::abs (snap.interPaintMsP50 - 10.0) < 1.0e-9
+                       && std::abs (snap.interPaintMsP95 - 10.0) < 1.0e-9,
+                       "scroll metrics report the inter-paint gaps");
+                check (std::abs (snap.requestToPaintMsMean - 1.0) < 1.0e-9,
+                       "scroll metrics report the request-to-paint latency");
+                check (m.getPaintCount() == 0 && m.getTickCount() == 0,
+                       "takeSnapshot resets only after reading");
+            }
+
+            // IconButton focus glyph: the playhead bar fraction moves the
+            // accent bar (0.5 centred = the historic pixels, 0.85 near the
+            // right edge). Centroid of the reddish pixels must follow.
+            {
+                auto redCentroidX = [] (float fraction)
+                {
+                    PaintableIconButton b (ebs::IconButton::Shape::focus);
+                    b.setSize (30, 30);
+                    b.setAccentColour (juce::Colours::red);
+                    b.setPlayheadBarFraction (fraction);
+                    const auto img = renderToImage (30, 30, [&] (juce::Graphics& g)
+                        { b.paint (g); });
+                    double sumX = 0.0;
+                    int n = 0;
+                    for (int y = 0; y < img.getHeight(); ++y)
+                        for (int x = 0; x < img.getWidth(); ++x)
+                        {
+                            const auto px = img.getPixelAt (x, y);
+                            if (px.getRed() > 150 && px.getGreen() < 110)
+                            {
+                                sumX += (double) x;
+                                ++n;
+                            }
+                        }
+                    return n > 0 ? sumX / (double) n : -1.0;
+                };
+                const double centred = redCentroidX (0.5f);
+                const double right = redCentroidX (0.85f);
+                check (centred > 0.0 && right > centred + 3.0,
+                       "the focus glyph's playhead bar moves with its fraction");
+            }
 
             // Visual receipt: the sticky gutter and the selector at the sizes
             // the singing panel uses. Written to %TEMP% so a human (or the

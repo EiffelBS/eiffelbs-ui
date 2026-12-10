@@ -1,6 +1,17 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.6 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.7 LANGUAGES C CXX)
+
+# v0.93.7: ebs::ScrollMetrics (include/eiffelbs/ScrollMetrics.h) - one
+# replayable measurement protocol for scrolling surfaces: driver ticks,
+# repaint requests, paints, paint durations and inter-paint gaps under the
+# same read-before-reset snapshot contract. LyricRoll records its playhead
+# requests and paints into it and exposes getScrollMetrics(); the historic
+# counters keep their exact meaning. tests/ScrollBench.cpp is the disposable
+# companion prototype (view-window vs giant Viewport child, software vs
+# Direct2D peer, requested vs delivered cadence) - a GUI bench, not a test.
+# IconButton gains setPlayheadBarFraction() for the focus glyph's vertical
+# playhead bar (0.5 default = identical pixels). Additive.
 
 # v0.89.2: OutputFrame enables zoom-on-selection by DEFAULT for every host.
 # The passthrough exists since 0.88.1 but only one tab asked for it, so the

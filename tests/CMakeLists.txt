@@ -37,3 +37,27 @@ target_link_libraries(eiffelbs-ui-smoke PRIVATE
     juce::juce_gui_extra
     juce::juce_audio_utils
     juce::juce_recommended_config_flags)
+
+# ScrollBench: the disposable scrolling prototype (view-window vs giant
+# Viewport child, GDI vs Direct2D peer, requested vs delivered cadence).
+# A GUI executable, not a test: it runs one configuration for a few seconds
+# and prints its ebs::ScrollMetrics row. See the header of ScrollBench.cpp
+# for the argument list. Opt out with -DEIFFELBS_UI_BUILD_SCROLL_BENCH=OFF.
+option(EIFFELBS_UI_BUILD_SCROLL_BENCH
+       "Build the scrolling measurement bench (GUI)" ON)
+if (EIFFELBS_UI_BUILD_SCROLL_BENCH)
+    add_executable(eiffelbs-scroll-bench ScrollBench.cpp)
+    target_link_libraries(eiffelbs-scroll-bench PRIVATE
+        eiffelbs-ui
+        juce::juce_core
+        juce::juce_events
+        juce::juce_graphics
+        juce::juce_data_structures
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    if (WIN32)
+        target_compile_definitions(eiffelbs-scroll-bench PRIVATE NOMINMAX=1)
+    endif ()
+endif ()
