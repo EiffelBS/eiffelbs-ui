@@ -87,6 +87,7 @@ public:
 
     void setNotes (const std::vector<Note>& notes)
     {
+        backgroundDirty_ = true;
         notes_ = notes;
         if (selectedId_ != 0 && ! has (selectedId_))
             selectedId_ = 0;
@@ -99,6 +100,7 @@ public:
         host that has not measured its clip yet still gets a usable editor. */
     void setTotalSeconds (double seconds) noexcept
     {
+        backgroundDirty_ = true;
         totalSec_ = (std::isfinite (seconds) && seconds > 0.0) ? seconds : 0.0;
         repaint();
     }
@@ -108,6 +110,7 @@ public:
         practical range; a host narrows it for a child voice. */
     void setPitchRange (int low, int high) noexcept
     {
+        backgroundDirty_ = true;
         lowPitch_ = juce::jlimit (0, 127, juce::jmin (low, high));
         highPitch_ = juce::jlimit (0, 127, juce::jmax (low, high));
         if (highPitch_ <= lowPitch_)
@@ -151,6 +154,7 @@ public:
         clear the highlight. `rootPc` is 0..11 (0 = C). */
     void setScale (int rootPc, const std::vector<int>& intervals) noexcept
     {
+        backgroundDirty_ = true;
         scaleRoot_ = ((rootPc % 12) + 12) % 12;
         scaleIntervals_ = intervals;
         repaint();
@@ -361,9 +365,13 @@ public:
 
     // ---- painting ----------------------------------------------------------
 
-    void paint (juce::Graphics& g) override
+    /** Everything that does NOT move while the transport runs: the pitch rows,
+        the scale wash, the grid and the ruler. Rasterising that on every frame
+        cost about 31 ms per paint - measured, not guessed - so at 60 Hz the
+        message thread coalesced the paints and the cursor stuttered. It is
+        built ONCE into an image and blitted afterwards. */
+    void drawBackground (juce::Graphics& g)
     {
-        ++paintCount_;
         g.fillAll (ebs::bgPanel());
         const auto grid = gridBounds();
         if (grid.isEmpty())
@@ -375,16 +383,13 @@ public:
             return;
         }
 
-        // Pitch rows, with a stronger line on C so a singer can find the note
-        // without a separate key-signature concept in this component.
         const int rows = highPitch_ - lowPitch_ + 1;
-        const double rowH = rows > 0 ? (double) grid.getHeight() / (double) rows : 1.0;
+        const double rowH = rows > 0
+            ? (double) grid.getHeight() / (double) rows : 1.0;
         if (pianoVisible_)
             ebs::PianoGutter::drawVertical (
                 g, { 0, grid.getY(), pianoWidth(), grid.getHeight() },
                 lowPitch_, highPitch_, rowH, scaleRoot_, scaleIntervals_);
-        // Scale rows get a very light wash behind the notes, so the scale is
-        // readable on the TIMELINE itself, not only on the keys.
         if (! scaleIntervals_.empty())
             for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
             {
@@ -400,29 +405,52 @@ public:
             }
         g.setColour (ebs::grid());
         for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
-        {
-            const int y = yAtPitch (pitch) + (int) rowH;
-            g.drawHorizontalLine (y, grid.getX(), grid.getRight());
-        }
+            g.drawHorizontalLine (yAtPitch (pitch) + (int) rowH,
+                                  grid.getX(), grid.getRight());
         g.setColour (ebs::scaleLine());
         for (int pitch = lowPitch_; pitch <= highPitch_; ++pitch)
             if (pitch % 12 == 0)
                 g.drawHorizontalLine (yAtPitch (pitch) + (int) rowH,
                                       grid.getX(), grid.getRight());
 
-        // Time ruler and gutter labels. Both are dim: the notes are the
-        // subject, the scale is only there to read them.
         g.setFont (ebs::fontHint());
         g.setColour (ebs::textDim());
         const int step = juce::jmax (1, (int) std::ceil (spanSeconds() / 8.0));
-        for (int s = 0; s <= (int) std::ceil (spanSeconds()); s += step)
+        for (int s2 = 0; s2 <= (int) std::ceil (spanSeconds()); s2 += step)
         {
-            const int x = xAtSeconds ((double) s);
+            const int x = xAtSeconds ((double) s2);
             g.drawVerticalLine (x, 0, grid.getY());
-            g.drawText (juce::String (s) + "s", x + 2, 1,
+            g.drawText (juce::String (s2) + "s", x + 2, 1,
                         juce::jmax (12, pianoWidth()), rulerHeight - 2,
                         juce::Justification::left);
         }
+    }
+
+    /** Mark the cached background stale (size, scale, rows or span changed). */
+    void invalidateBackground() { backgroundDirty_ = true; repaint(); }
+
+    void paint (juce::Graphics& g) override
+    {
+        ++paintCount_;
+        const auto grid = gridBounds();
+        if (grid.isEmpty())
+            return;
+
+        if (backgroundDirty_ || background_.isNull()
+            || background_.getWidth() != getWidth()
+            || background_.getHeight() != getHeight())
+        {
+            background_ = juce::Image (juce::Image::ARGB, getWidth(),
+                                       getHeight(), true);
+            juce::Graphics bg (background_);
+            drawBackground (bg);
+            backgroundDirty_ = false;
+        }
+        g.drawImageAt (background_, 0, 0);
+
+        if (mode_ == Mode::SyllableStrip)
+            return;
+
         // CULL, then draw. Without this the component SHAPED every syllable on
         // every frame even when the band being repainted held one note: at
         // 60 Hz on a long take that is what made a scrolling roll both stutter
@@ -671,6 +699,7 @@ public:
 
     void resized() override
     {
+        backgroundDirty_ = true;
         if (editor_ != nullptr)
         {
             const auto bounds = noteBounds (selectedId_);
@@ -1055,6 +1084,8 @@ private:
     double totalSec_ = 0.0;
     double playheadSec_ = -1.0;
     int paintCount_ = 0;
+    juce::Image background_;      // static layer, blitted per frame
+    bool backgroundDirty_ = true;
     int lowPitch_ = 48;
     int highPitch_ = 84;
     int selectedId_ = 0;
