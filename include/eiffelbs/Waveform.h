@@ -140,6 +140,8 @@ namespace ebs
         {
             file = f;
             playhead = -1.0;
+            smoothPlayheadSec = -1.0;
+            smoothRate = 0.0;
             state = PlayheadState::Stopped;
             selection = {};
             visibleStartSec = 0.0;
@@ -241,6 +243,31 @@ namespace ebs
             if (std::fabs (playhead - clamped) > kPlayheadEpsilon
                 || state != s)
             {
+                // Smoothing samples: a host feeding this at 8-30 Hz (or from
+                // a block-stepped transport clock) would otherwise step the
+                // green edge by whole host ticks - very visible on short
+                // files, where the widget spans few seconds. Measure the
+                // rate from successive accepted samples and extrapolate in
+                // paint (see displayedPlayhead); seeks and loop backs
+                // resync instead of extrapolating stale motion.
+                const double nowMs = juce::Time::getMillisecondCounterHiRes();
+                if (s != PlayheadState::Playing)
+                {
+                    smoothRate = 0.0;
+                }
+                else if (smoothPlayheadSec >= 0.0)
+                {
+                    const double advance = clamped - smoothPlayheadSec;
+                    const double dtSec = (nowMs - smoothStampMs) / 1000.0;
+                    if (advance > 0.0 && advance < 0.25
+                        && dtSec > 0.001 && dtSec <= 0.25)
+                        smoothRate = juce::jlimit (0.0, 4.0, advance / dtSec) * 0.125
+                                   + smoothRate * 0.875;
+                    else
+                        smoothRate = 0.0;
+                }
+                smoothPlayheadSec = clamped;
+                smoothStampMs = nowMs;
                 playhead = clamped;
                 state = s;
                 repaint();
@@ -545,6 +572,21 @@ namespace ebs
                      * (float) (reversed ? 1.0 - frac : frac);
         }
 
+    private:
+        /** The playhead as painted: extrapolated from the last accepted
+            sample at the measured rate, capped at 50 ms of horizon and at
+            the file end. Exactly `playhead` unless Playing with samples. */
+        double displayedPlayhead() const noexcept
+        {
+            if (state != PlayheadState::Playing || smoothPlayheadSec < 0.0)
+                return playhead;
+            const double horizonSec = juce::jmin (0.05,
+                (juce::Time::getMillisecondCounterHiRes() - smoothStampMs) / 1000.0);
+            return juce::jlimit (0.0, totalSeconds(),
+                                  smoothPlayheadSec + smoothRate * horizonSec);
+        }
+
+    public:
         // === Paint ==========================================================
 
         void paint (juce::Graphics& g) override
@@ -605,7 +647,7 @@ namespace ebs
 
                 if (state != PlayheadState::Stopped && playhead >= 0.0)
                 {
-                    const double t = juce::jlimit (0.0, total, playhead);
+                    const double t = juce::jlimit (0.0, total, displayedPlayhead());
                     const double from = juce::jlimit (viewFirst, viewLast,
                                                       fillStartSec);
                     const int startX = secondsToX (from);
@@ -707,10 +749,11 @@ namespace ebs
             // both numbers to mean anything.
             const bool wantCurrent = showCurrent == 2
                 || (showCurrent == 1 && getWidth() >= kAutoCurrentTimeMinWidth);
+            const double shownPlayhead = displayedPlayhead();
             if (wantCurrent)
             {
                 const double shown = state == PlayheadState::Stopped
-                                         && playhead < 0.0 ? 0.0 : playhead;
+                                         && playhead < 0.0 ? 0.0 : shownPlayhead;
                 paintLabel (g, formatTime (shown), area.getX() + 4, true);
             }
             if (total > 0.0)
@@ -724,7 +767,7 @@ namespace ebs
                                    && playhead >= 0.0;
                 const juce::String text = counting
                     ? juce::String ("-")
-                      + formatTime (juce::jmax (0.0, total - playhead))
+                      + formatTime (juce::jmax (0.0, total - shownPlayhead))
                     : formatTime (total);
                 paintLabel (g, text, area.getRight() - 4, false);
             }
@@ -1055,6 +1098,10 @@ namespace ebs
         int envelopeWidth = 0;
         int envelopeHeight = 0;
         double playhead = -1.0;
+        // Extrapolation state for displayedPlayhead (see setPlayhead).
+        double smoothPlayheadSec = -1.0;
+        double smoothStampMs = 0.0;
+        double smoothRate = 0.0;
         juce::Colour accent { ebs::accent() };
         double fillStartSec = 0.0;   // played fill begins here
         /** The played part. A GREEN, not a brighter accent: the accent is a

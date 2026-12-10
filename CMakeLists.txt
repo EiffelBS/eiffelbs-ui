@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.8 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.9 LANGUAGES C CXX)
+
+# v0.93.9: Waveform extrapolates the painted playhead between host samples
+# (rate measured from successive accepted setPlayhead calls, 50 ms horizon
+# cap, resync on seek/loop-back) so a host feeding it at 8-30 Hz or from a
+# block-stepped transport clock no longer steps the green edge by whole
+# host ticks. Exact `playhead` value is untouched outside Playing.
 
 # v0.93.8: Waveform's played edge and playhead line are drawn at fractional
 # x (full columns clipped as before, the one partial column at true coverage
