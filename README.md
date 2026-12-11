@@ -11,7 +11,7 @@ surface below is what they all share.
 
 | Header | Provides |
 |---|---|
-| `eiffelbs.h` | Umbrella include: every header below EXCEPT the two audio widgets (`Waveform.h`, `ThumbnailPool.h`), which are included directly and link `juce::juce_audio_utils` |
+| `eiffelbs.h` | Umbrella include: every header below EXCEPT the two audio widgets included directly (`Waveform.h`, `ThumbnailPool.h`). Note `OutputFrame.h` and `WaveformRegionSelector.h` ARE in the umbrella and include `Waveform.h`, so umbrella consumers also compile `juce_audio_utils` and should link it |
 | `Theme.h` | `ebs::Theme` mode + `currentTheme()` / `isDark()`; palette `bgDark`, `bgPanel`, `accent`, `accentSoft`, `text`, `textDim`, `headerAccent`, `panelBorder`; shared constants `vizBg`, `outputColour`, `danger`; always-dark viz-chrome tokens (`grid`, `scaleLine`, `rulerBg`, `curveGrid`, `vizHeaderBg`, `vizHeaderAccent`, `vizLegendBg`, `cpuBg`, `cpuText`) plus `markPrimaryAlertButton()`, which puts the `"primary"` accent contract on a confirmation dialog's yes-side button so every project styles that dialog the same way |
 | `Fonts.h` | Platform-correct typeface helpers (`createFont`, `createFontRaw`, `createMonospaceFont`) and named sizes (`fontTitle`, `fontSectionLabel`, `fontComboBox`, ...) |
 | `LookAndFeel.h` | `ebs::LookAndFeel`: full custom painting (buttons incl. the `"primary"` ComponentID contract, rotary knobs, toggles, combos, editors, labels, tooltips, popups, tabs, scrollbars) + `drawGroupFrame` / `drawFramePlain` + shared `widgetColour()` three-level resolver + chrome `ThemeChromeIds` |
@@ -54,6 +54,24 @@ surface below is what they all share.
 | `LyricRoll.h` | `ebs::LyricRoll`: note + syllable editor over a host-owned `Note` vector - piano-roll view (gutter, ruler, scale wash) and syllable-strip preview, pixel-aligned view-window offset, cached background blitted per clip, incremental sub-pixel playhead, note gestures (move/resize/type/inline edit), and paint/repaint counters feeding `ScrollMetrics` |
 | `PianoGutter.h` | `ebs::PianoGutter`: vertical piano strip for pitch rows (white keys own half the gap to their neighbours, black keys sit on the boundary), used by `LyricRoll` and by hosts that keep a sticky gutter beside a scrolling view |
 | `ScrollMetrics.h` | `ebs::ScrollMetrics`: shared scroll-cadence harness under one replayable protocol - driver ticks, repaint requests, paints, paint durations and inter-paint gaps (mean/p50/p95/max), request-to-paint latency, and a read-before-reset `takeSnapshot()`; `PaintScope` RAII brackets a `paint()` body |
+
+
+| `GuidedTour.h` | `ebs::GuidedTour`: spotlight tour overlay - the host surface dimmed except a hole anchored on a caller component (the hole stays interactive), text bubble with Back/Next/Finish/Skip, caller-supplied strings, `onStepChanged` for host tab/fold switches, optional `targetSubRect` for regions painted inside a larger component. Built for first-run onboarding; generic for reuse |
+| `ClearableEditor.h` | `ebs::ClearableEditor`: text editor with a clear "x" once it holds text and an optional reveal eye for masked fields |
+| `FilterableComboBox.h` | `ebs::FilterableComboBox`: combo-shaped control with a filter field and group headers, for lists too long for a flat dropdown |
+| `SearchableModelPicker.h` | `ebs::SearchableModelPicker`: labelled picker opening a filterable, grouped, scrollable list in a callout |
+| `ModelMenuButton.h` | `ebs::ModelMenuButton`: quiet model+effort chevron button (model label, effort trailing dim), sized to content, opening the two-row Model/Effort menu |
+| `NumberEditor.h` | `ebs::NumberEditor`: numeric single-line field (digits only, range, committed value) built on ClearableEditor |
+| `VariableTextEditor.h` | `ebs::VariableTextEditor`: text editor that helps insert {{ns.name}} variables as chips |
+| `PillButton.h` | `ebs::PillButton`: compact icon+label rounded-pill action button (tone exposed via `isPrimary`) |
+| `PillPainter.h` | `ebs::PillPainter`: the one painter behind every icon+label pill (same chrome at rest, unmistakable hover) |
+| `PillTabBar.h` | `ebs::PillTabBar`: callback-driven pill tab strip (icon+label per tab) for panels that own their page switching instead of hosting a TabbedComponent |
+| `SplitMenuButton.h` | `ebs::SplitMenuButton`: split button - primary action on the left, light-V menu on the right choosing the action |
+| `SplitterHandle.h` | `ebs::SplitterHandle`: draggable divider between two panels (BandGrip is the band-resize cousin) |
+| `TrackMeter.h` | `ebs::TrackMeter`: peak level meter for mixer channels/track headers (-60..0 dBFS, green/amber/red zones), display only |
+| `MermaidDiagram.h` | `ebs::MermaidDiagram`: the shared parse/render contract behind the native Mermaid renderers (flowchart/pie/sequence) used by ChatBubble |
+| `OutputFrame.h` | `ebs::OutputFrame`: shared output block (waveform band window with free zone selector, zone readout, name/enhance rows, transport). In the umbrella - pulls `Waveform.h`, link `juce::juce_audio_utils` |
+| `WaveformRegionSelector.h` | `ebs::WaveformRegionSelector`: draggable/resizable region selector attached to a Waveform. In the umbrella - pulls `Waveform.h`, link `juce::juce_audio_utils` |
 
 ## Colour overrides
 
@@ -137,10 +155,13 @@ override `checkboxFillColourId` per instance (or through
   JUCE setup, or configuration fails with
   `target juce::juce_gui_extra not found`.
 - Since **v0.12.27** the two audio widgets (`Waveform.h`, `ThumbnailPool.h`) are
-  deliberately kept OUT of the umbrella `eiffelbs.h`: they need
-  `juce::AudioThumbnail` / `juce::AudioThumbnailCache`, so an umbrella include
-  compiles the whole `juce_audio_devices` module in every consumer TU. Include
-  them directly and link `juce::juce_audio_utils`. On Windows, define
+  deliberately kept OUT of the umbrella `eiffelbs.h` as direct includes: they need
+  `juce::AudioThumbnail` / `juce::AudioThumbnailCache`, so including them compiles
+  the whole `juce_audio_devices` module in every consumer TU. Include them
+  directly and link `juce::juce_audio_utils`. Caveat since **v0.50.0**: the
+  umbrella DOES include `OutputFrame.h` / `WaveformRegionSelector.h`, which
+  include `Waveform.h` - so an umbrella include transitively compiles
+  `juce_audio_utils` anyway; link it (and keep the `NOMINMAX` advice below). On Windows, define
   `NOMINMAX` on any target whose TUs reach `<windows.h>` bare (the ARA SDK and
   the VST3 plugin-client chain do): JUCE's `juce_UMPEndpoint.h` calls
   `std::min` WITHOUT parentheses, which the Windows min/max macros break.
@@ -151,7 +172,7 @@ override `checkboxFillColourId` per instance (or through
 include(FetchContent)
 FetchContent_Declare(eiffelbs-ui
     GIT_REPOSITORY https://github.com/EiffelBS/eiffelbs-ui.git
-    GIT_TAG        v0.18.0)              # pin tags; behaviour changes bump minor
+    GIT_TAG        v0.93.12)             # pin tags; behaviour changes bump minor
 FetchContent_MakeAvailable(eiffelbs-ui)
 
 target_link_libraries(my_app PRIVATE
