@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.10 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.11 LANGUAGES C CXX)
+
+# v0.93.11: ebs::GuidedTour - generic spotlight tour overlay (dimmed host
+# surface, hole anchored on a caller component that stays interactive,
+# caller-supplied step strings, Back/Next/Finish/Skip, onStepChanged for
+# host tab/fold switches). Built for OpenVoxTuner's first-launch
+# onboarding; no host logic inside. Additive.
 
 # v0.93.10: OutputFrame polls its transport position at 60 Hz requested
 # instead of 30 Hz (the callback only forwards the position; paints are

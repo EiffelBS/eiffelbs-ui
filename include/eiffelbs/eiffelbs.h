@@ -45,6 +45,7 @@
 #include "eiffelbs/FramedBody.h"
 #include "eiffelbs/FrameTitleBand.h"
 #include "eiffelbs/FrameTitleHeader.h"
+#include "eiffelbs/GuidedTour.h"
 #include "eiffelbs/Knob.h"
 #include "eiffelbs/MorphSlider.h"
 #include "eiffelbs/PowerToggle.h"

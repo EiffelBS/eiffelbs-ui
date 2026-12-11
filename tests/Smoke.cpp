@@ -5215,6 +5215,49 @@ int main()
                          (int) receiptFile.getSize());
         }
 
+        // === GuidedTour ====================================================
+        {
+            juce::Component holder;
+            holder.setSize (400, 300);
+            juce::Component target;
+            target.setBounds (150, 120, 80, 30);
+            holder.addAndMakeVisible (target);
+
+            ebs::GuidedTour tour;
+            holder.addChildComponent (tour);
+            tour.setSteps ({ { &target, "First", "Body one." },
+                             { &target, "Second", "Body two is a bit longer so the bubble wraps to two lines." } });
+            int finishedCalls = 0;
+            bool finishedCompleted = false;
+            tour.setOnFinished ([&] (bool completed) { ++finishedCalls; finishedCompleted = completed; });
+
+            tour.start();
+            check (tour.isShowing(), "guided tour shows on start");
+            check (tour.getCurrentStep() == 0, "guided tour starts at step 0");
+            check (! tour.hitTest (190, 135), "guided tour hole lets clicks through to the target");
+            check (tour.hitTest (10, 10), "guided tour owns clicks outside the hole");
+
+            tour.goToStep (1);
+            check (tour.getCurrentStep() == 1, "guided tour advances");
+            tour.goToStep (99);
+            check (tour.getCurrentStep() == 1, "guided tour clamps past the last step");
+
+            tour.stop (false);
+            check (! tour.isShowing() && finishedCalls == 1 && ! finishedCompleted,
+                   "guided tour skip reports not-completed");
+
+            tour.start();
+            tour.stop (true);
+            check (finishedCalls == 2 && finishedCompleted,
+                   "guided tour finish reports completed");
+
+            tour.start();
+            const auto img = renderToImage (400, 300, [&] (juce::Graphics& g)
+                { tour.setBounds (0, 0, 400, 300); tour.paint (g); });
+            check (inkPixels (img) > 100, "guided tour paints dim, hole and bubble");
+            tour.stop (true);
+        }
+
     std::printf ("\neiffelbs-ui smoke: %s (%d failure%s)\n",
                  failures == 0 ? "PASS" : "FAIL",
                  failures, failures == 1 ? "" : "s");
