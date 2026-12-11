@@ -5226,7 +5226,8 @@ int main()
             ebs::GuidedTour tour;
             holder.addChildComponent (tour);
             tour.setSteps ({ { &target, "First", "Body one." },
-                             { &target, "Second", "Body two is a bit longer so the bubble wraps to two lines." } });
+                             { &target, "Second", "Body two.", { 10, 5, 20, 10 }, true },
+                             { &target, "Third", "Body three is a bit longer so the bubble wraps to two lines." } });
             int finishedCalls = 0;
             bool finishedCompleted = false;
             tour.setOnFinished ([&] (bool completed) { ++finishedCalls; finishedCompleted = completed; });
@@ -5239,8 +5240,10 @@ int main()
 
             tour.goToStep (1);
             check (tour.getCurrentStep() == 1, "guided tour advances");
+            check (! tour.hitTest (170, 130), "guided tour sub-rect hole lets clicks through");
+            check (tour.hitTest (220, 140), "guided tour blocks clicks outside the sub-rect");
             tour.goToStep (99);
-            check (tour.getCurrentStep() == 1, "guided tour clamps past the last step");
+            check (tour.getCurrentStep() == 2, "guided tour clamps past the last step");
 
             tour.stop (false);
             check (! tour.isShowing() && finishedCalls == 1 && ! finishedCompleted,

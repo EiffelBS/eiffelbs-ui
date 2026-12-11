@@ -38,6 +38,11 @@ public:
         juce::Component* target = nullptr;  // spotlighted control (nullptr = centred, no hole)
         juce::String title;
         juce::String body;
+        // Optional sub-rectangle of the target (target-local coords) to
+        // spotlight instead of the whole component - for regions drawn
+        // inside a larger component's paint (headers, legend boxes).
+        juce::Rectangle<int> targetSubRect;
+        bool hasSubRect = false;
     };
 
     struct Labels
@@ -209,11 +214,13 @@ private:
         if (currentStep < 0 || currentStep >= (int) steps.size())
             return {};
 
-        auto* target = steps[(size_t) currentStep].target;
+        const auto& step = steps[(size_t) currentStep];
+        auto* target = step.target;
         if (target == nullptr || target->getParentComponent() == nullptr)
             return {};
 
-        auto hole = getLocalArea (target, target->getLocalBounds()).expanded (6);
+        const auto localRect = step.hasSubRect ? step.targetSubRect : target->getLocalBounds();
+        auto hole = getLocalArea (target, localRect).expanded (6);
         return hole.getIntersection (getLocalBounds());
     }
 

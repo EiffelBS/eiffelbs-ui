@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.11 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.12 LANGUAGES C CXX)
+
+# v0.93.12: GuidedTour::Step gains an optional targetSubRect (spotlight a
+# sub-region of the target - e.g. a legend box painted inside a larger
+# component - instead of the whole bounds). Additive.
 
 # v0.93.11: ebs::GuidedTour - generic spotlight tour overlay (dimmed host
 # surface, hole anchored on a caller component that stays interactive,
