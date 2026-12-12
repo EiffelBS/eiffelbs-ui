@@ -74,4 +74,5 @@
 #include "eiffelbs/WrappedText.h"
 #include "eiffelbs/ScrollMetrics.h"
 #include "eiffelbs/LyricRoll.h"
+#include "eiffelbs/Localization.h"
 #include "eiffelbs/PianoGutter.h"

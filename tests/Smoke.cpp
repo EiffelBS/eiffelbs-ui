@@ -5261,6 +5261,43 @@ int main()
             tour.stop (true);
         }
 
+        {
+            // Localization: identified strings, per-locale catalogues with
+            // a deterministic English fallback. The host owns the words;
+            // the library only stores and answers.
+            static const ebs::l10n::Entry kEn[] = {
+                { "smoke.hello", "Hello" },
+                { "smoke.bye", "Bye" },
+            };
+            static const ebs::l10n::Entry kFr[] = {
+                { "smoke.hello", "Bonjour" },   // sparse: bye falls back to en
+            };
+            ebs::l10n::clearCatalogues();
+            check (std::string (ebs::l10n::tr ("smoke.hello")) == "smoke.hello",
+                   "l10n: an unregistered id reads back as itself");
+            ebs::l10n::addCatalog ("en", kEn, 2);
+            ebs::l10n::addCatalog ("fr", kFr, 1);
+            check (std::string (ebs::l10n::tr ("smoke.hello")) == "Hello",
+                   "l10n: default locale is english");
+            ebs::l10n::setLocale ("fr");
+            check (std::string (ebs::l10n::locale()) == "fr",
+                   "l10n: locale switches");
+            check (std::string (ebs::l10n::tr ("smoke.hello")) == "Bonjour",
+                   "l10n: the current locale wins");
+            check (std::string (ebs::l10n::tr ("smoke.bye")) == "Bye",
+                   "l10n: a sparse locale falls back to english");
+            check (std::string (ebs::l10n::tr ("smoke.missing")) == "smoke.missing",
+                   "l10n: a missing id reads back as itself");
+            static const ebs::l10n::Entry kEn2[] = {
+                { "smoke.hello", "Hello again" },
+            };
+            ebs::l10n::addCatalog ("en", kEn2, 1);
+            check (std::string (ebs::l10n::tr ("smoke.bye")) == "smoke.bye",
+                   "l10n: re-registering a locale replaces it wholesale");
+            ebs::l10n::clearCatalogues();
+            ebs::l10n::setLocale ("en");
+        }
+
     std::printf ("\neiffelbs-ui smoke: %s (%d failure%s)\n",
                  failures == 0 ? "PASS" : "FAIL",
                  failures, failures == 1 ? "" : "s");
