@@ -493,8 +493,18 @@ public:
         {
             const int x = xAtSeconds ((double) s2);
             g.drawVerticalLine (x, 0, grid.getY());
-            g.drawText (juce::String (s2) + "s", x + 2, 1,
-                        juce::jmax (12, pianoWidth()), rulerHeight - 2,
+            // The same graduation carried down the grid, fainter than the
+            // pitch rows: without it the seconds of the ruler have to be
+            // mapped onto the notes by eye.
+            g.setColour (ebs::grid().withAlpha (0.55f));
+            g.drawVerticalLine (x, grid.getY(), grid.getBottom());
+            g.setColour (ebs::textDim());
+            const auto label = juce::String (s2) + "s";
+            // Width from the TEXT, never the piano gutter: with the gutter
+            // hidden pianoWidth() is 0 and a 12px box elides every label
+            // to "..." - the bug OT's LyricRoll (pianoVisible=false) showed.
+            const int labelW = g.getCurrentFont().getStringWidth (label) + 4;
+            g.drawText (label, x + 2, 1, labelW, rulerHeight - 2,
                         juce::Justification::left);
         }
     }
