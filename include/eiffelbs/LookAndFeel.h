@@ -488,19 +488,53 @@ namespace ebs
 
                 auto textArea = getLabelBorderSize (label)
                                     .subtractedFrom (label.getLocalBounds());
-                g.drawText (label.getText(), textArea,
-                            label.getJustificationType(), true);
+
+                // Wrap at the assigned font size; only the overflow past
+                // the bounds' height is ellipsised (Graphics::drawText with
+                // useEllipsesIfTooBig would force a single curtailed line
+                // even when the bounds offer several).
+                const auto makeLayout = [&] (const juce::String& t)
+                {
+                    juce::AttributedString attributed;
+                    attributed.append (t, font,
+                                       juce::Colours::transparentBlack);
+                    attributed.setJustification (label.getJustificationType());
+                    juce::TextLayout textLayout;
+                    textLayout.createLayout (attributed,
+                                             (float) textArea.getWidth());
+                    return textLayout;
+                };
+
+                auto layout = makeLayout (label.getText());
+                const bool truncated = layout.getHeight()
+                                       > (float) textArea.getHeight() + 0.5f;
+                if (truncated)
+                {
+                    auto shortened = label.getText();
+                    while (shortened.isNotEmpty())
+                    {
+                        auto candidate = shortened.trimEnd() + "...";
+                        if (makeLayout (candidate).getHeight()
+                            <= (float) textArea.getHeight() + 0.5f)
+                        {
+                            shortened = candidate;
+                            break;
+                        }
+                        const int space = shortened.lastIndexOfChar (' ');
+                        if (space < 0)
+                        {
+                            shortened = candidate;
+                            break;
+                        }
+                        shortened = shortened.substring (0, space);
+                    }
+                    layout = makeLayout (shortened);
+                }
+                layout.draw (g, textArea.toFloat());
 
                 // Ellipsised text carries its full wording in the tooltip,
                 // synced here so dynamic labels (status lines, combo faces)
                 // stay correct without every host wiring setText+setTooltip.
-                juce::AttributedString attributed;
-                attributed.append (label.getText(), font,
-                                   juce::Colours::transparentBlack);
-                juce::TextLayout layout;
-                layout.createLayout (attributed, (float) textArea.getWidth());
-                const bool truncated = layout.getHeight()
-                                       > (float) textArea.getHeight() + 0.5f;
                 const auto& fullText = label.getText();
                 if (truncated)
                 {
