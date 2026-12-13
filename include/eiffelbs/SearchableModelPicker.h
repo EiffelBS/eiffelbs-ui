@@ -390,8 +390,10 @@ public:
         g.setColour (! isEnabled() ? ebs::textDim().withAlpha (0.55f)
                                    : selectedIdValue.isNotEmpty() ? ebs::text()
                                                                   : ebs::textDim());
+        if (getTooltip() != text)
+            setTooltip (text);   // the full text, unseen when ellipsised
         g.setFont (ebs::fontHint());
-        g.drawFittedText (text, row, juce::Justification::centredLeft, 1);
+        g.drawText (text, row, juce::Justification::centredLeft, true);
         g.setColour (! isEnabled() ? ebs::textDim().withAlpha (0.4f)
                                    : ebs::accent());
         const auto glyph = chevronArea.withSizeKeepingCentre (10, 10).toFloat();
@@ -1098,6 +1100,7 @@ private:
         picker's own rhythm; a scrollbar and the wheel move the window through
         every row so a 90-model catalog is fully reachable. */
     struct PopupContent : juce::Component,
+                          public juce::SettableTooltipClient,
                           private juce::ScrollBar::Listener,
                           private juce::Timer
     {
@@ -1429,15 +1432,15 @@ private:
                             (int) std::ceil (textWidthOf (detail)) + 8);
                         g.setColour (ebs::textDim());
                         g.setFont (ebs::fontHint());
-                        g.drawFittedText (detail, row.removeFromRight (detailW),
-                                          juce::Justification::centredRight, 1);
+                        g.drawText (detail, row.removeFromRight (detailW),
+                                    juce::Justification::centredRight, true);
                     }
                     g.setColour (ebs::text());
                     g.setFont (ebs::fontHint());
-                    g.drawFittedText (idIndex < owner->labels.size()
-                                          ? owner->labels[idIndex]
-                                          : owner->ids[idIndex],
-                                      row, juce::Justification::centredLeft, 1);
+                    g.drawText (idIndex < owner->labels.size()
+                                    ? owner->labels[idIndex]
+                                    : owner->ids[idIndex],
+                                row, juce::Justification::centredLeft, true);
                 }
                 g.restoreState();
             }
@@ -1524,11 +1527,29 @@ private:
             if (! listArea.contains (e.getPosition()))
             {
                 owner->setHoveredRow (-1);
+                if (getTooltip().isNotEmpty())
+                    setTooltip ({});
                 return;
             }
             // The row under the pointer counts from the TOP OF THE WINDOW, so
             // hover stays correct while the view is scrolled.
-            owner->setHoveredRow (offset + (e.getPosition().y - listArea.getY()) / kRowH);
+            const int hoverRow = offset + (e.getPosition().y - listArea.getY()) / kRowH;
+            owner->setHoveredRow (hoverRow);
+            // Rows ellipsise at the assigned font size; the full row text
+            // rides in the tooltip instead of shrinking the font to fit.
+            juce::String hoverTip;
+            if (hoverRow >= 0 && hoverRow < (int) owner->display.size()
+                && ! owner->display[(size_t) hoverRow].isHeader())
+            {
+                const int idIndex = owner->display[(size_t) hoverRow].idIndex;
+                if (idIndex >= 0 && idIndex < owner->labels.size())
+                    hoverTip = owner->labels[(size_t) idIndex];
+                if (idIndex >= 0 && idIndex < owner->details.size()
+                    && owner->details[(size_t) idIndex].isNotEmpty())
+                    hoverTip << "\n" << owner->details[(size_t) idIndex];
+            }
+            if (getTooltip() != hoverTip)
+                setTooltip (hoverTip);
         }
 
         void mouseExit (const juce::MouseEvent&) override

@@ -95,7 +95,7 @@ inline void paintPillButton (juce::Graphics& g, juce::Rectangle<int> area,
                                : primary ? accent() : textDim();
     g.setColour (textInk);
     g.setFont (font);
-    g.drawFittedText (label, row, juce::Justification::centredLeft, 1);
+    g.drawText (label, row, juce::Justification::centredLeft, true);
 }
 
 } // namespace ebs

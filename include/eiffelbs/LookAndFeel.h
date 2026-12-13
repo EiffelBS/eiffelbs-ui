@@ -467,6 +467,39 @@ namespace ebs
             return untouched ? fontComboBox() : f;
         }
 
+        /** NO fitting: the JUCE default drawLabel goes through
+            drawFittedText, which shrinks the font (and squeezes it
+            horizontally down to the label's minimum scale) so long text
+            fits its bounds - the same label then reads at a different
+            size from its neighbours. Catalogue policy is fixed-size text:
+            wrap within the bounds, ellipsise the overflow; the host puts
+            the full text in the tooltip. */
+        void drawLabel (juce::Graphics& g, juce::Label& label) override
+        {
+            g.fillAll (label.findColour (juce::Label::backgroundColourId));
+
+            if (! label.isBeingEdited())
+            {
+                const auto alpha = label.isEnabled() ? 1.0f : 0.5f;
+                g.setColour (label.findColour (juce::Label::textColourId)
+                                 .withMultipliedAlpha (alpha));
+                g.setFont (getLabelFont (label));
+
+                auto textArea = getLabelBorderSize (label)
+                                    .subtractedFrom (label.getLocalBounds());
+                g.drawText (label.getText(), textArea,
+                            label.getJustificationType(), true);
+                g.setColour (label.findColour (juce::Label::outlineColourId)
+                                 .withMultipliedAlpha (alpha));
+            }
+            else if (label.isEnabled())
+            {
+                g.setColour (label.findColour (juce::Label::outlineColourId));
+            }
+
+            g.drawRect (label.getLocalBounds());
+        }
+
         juce::Font getPopupMenuFont() override
         {
             // Route through the scaled font helper so dropdown menus match

@@ -122,10 +122,10 @@ public:
             }
             g.setColour (on ? text() : textDim());
             g.setFont (fontHint());
-            g.drawFittedText (tabLabels[i], textArea.toNearestInt(),
-                              glyph.has_value()
-                                  ? juce::Justification::centredLeft
-                                  : juce::Justification::centred, 1);
+            g.drawText (tabLabels[i], textArea.toNearestInt(),
+                        glyph.has_value()
+                            ? juce::Justification::centredLeft
+                            : juce::Justification::centred, true);
         }
     }
 
