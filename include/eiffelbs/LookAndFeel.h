@@ -497,7 +497,8 @@ namespace ebs
                 {
                     juce::AttributedString attributed;
                     attributed.append (t, font,
-                                       juce::Colours::transparentBlack);
+                                       label.findColour (juce::Label::textColourId)
+                                           .withMultipliedAlpha (alpha));
                     attributed.setJustification (label.getJustificationType());
                     juce::TextLayout textLayout;
                     textLayout.createLayout (attributed,
