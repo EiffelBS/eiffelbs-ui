@@ -489,6 +489,25 @@ namespace ebs
                                     .subtractedFrom (label.getLocalBounds());
                 g.drawText (label.getText(), textArea,
                             label.getJustificationType(), true);
+
+                // Ellipsised text carries its full wording in the tooltip,
+                // synced here so dynamic labels (status lines, combo faces)
+                // stay correct without every host wiring setText+setTooltip.
+                juce::TextLayout layout;
+                layout.createLayout (label.getText(), g.getFont(),
+                                     (float) textArea.getWidth());
+                const bool truncated = layout.getHeight()
+                                       > (float) textArea.getHeight() + 0.5f;
+                const auto& fullText = label.getText();
+                if (truncated)
+                {
+                    if (label.getTooltip() != fullText)
+                        label.setTooltip (fullText);
+                }
+                else if (label.getTooltip() == fullText)
+                {
+                    label.setTooltip ({});
+                }
                 g.setColour (label.findColour (juce::Label::outlineColourId)
                                  .withMultipliedAlpha (alpha));
             }
