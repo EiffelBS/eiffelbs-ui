@@ -205,10 +205,13 @@ private:
         int widest = 0;
         for (const auto& label : tabLabels)
         {
-            const int icons = onTabIcon != nullptr ? 16 : 0;
+            // Painted allowance: 16 (the reduced slot) + 20 (16 glyph +
+            // 4 gap, when an icon is shown) + 8 of air. Counting the icon
+            // as 16 left the widest label 4 px short - ellipsised.
+            const int icons = onTabIcon != nullptr ? 20 : 0;
             widest = juce::jmax (widest,
                                  (int) juce::GlyphArrangement::getStringWidth (
-                                     fontHint(), label) + icons + 16);
+                                     fontHint(), label) + icons + 24);
         }
         return (float) widest;
     }
