@@ -511,6 +511,7 @@ namespace ebs
                 if (truncated)
                 {
                     auto shortened = label.getText();
+                    bool foundFit = false;
                     while (shortened.isNotEmpty())
                     {
                         auto candidate = shortened.trimEnd() + "...";
@@ -518,17 +519,19 @@ namespace ebs
                             <= (float) textArea.getHeight() + 0.5f)
                         {
                             shortened = candidate;
+                            foundFit = true;
                             break;
                         }
                         const int space = shortened.lastIndexOfChar (' ');
                         if (space < 0)
-                        {
-                            shortened = candidate;
                             break;
-                        }
                         shortened = shortened.substring (0, space);
                     }
-                    layout = makeLayout (shortened);
+                    // No candidate fits (bounds shorter than one line):
+                    // keep the full text, drawn clipped by the bounds,
+                    // rather than erasing the label altogether.
+                    if (foundFit)
+                        layout = makeLayout (shortened);
                 }
                 layout.draw (g, textArea.toFloat());
 
