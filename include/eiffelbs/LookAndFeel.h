@@ -483,7 +483,8 @@ namespace ebs
                 const auto alpha = label.isEnabled() ? 1.0f : 0.5f;
                 g.setColour (label.findColour (juce::Label::textColourId)
                                  .withMultipliedAlpha (alpha));
-                g.setFont (getLabelFont (label));
+                const juce::Font font = getLabelFont (label);
+                g.setFont (font);
 
                 auto textArea = getLabelBorderSize (label)
                                     .subtractedFrom (label.getLocalBounds());
@@ -493,9 +494,11 @@ namespace ebs
                 // Ellipsised text carries its full wording in the tooltip,
                 // synced here so dynamic labels (status lines, combo faces)
                 // stay correct without every host wiring setText+setTooltip.
+                juce::AttributedString attributed;
+                attributed.append (label.getText(), font,
+                                   juce::Colours::transparentBlack);
                 juce::TextLayout layout;
-                layout.createLayout (label.getText(), g.getFont(),
-                                     (float) textArea.getWidth());
+                layout.createLayout (attributed, (float) textArea.getWidth());
                 const bool truncated = layout.getHeight()
                                        > (float) textArea.getHeight() + 0.5f;
                 const auto& fullText = label.getText();
