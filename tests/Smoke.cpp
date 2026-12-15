@@ -2839,9 +2839,15 @@ int main()
                     ++fillPx;
             check (railPx >= 30 && fillPx >= 30,
                    "mini slider rail stays visible past the thumb");
-            check (mini.isDoubleClickReturnEnabled()
-                       && mini.getDoubleClickReturnValue() == 0.0,
-                   "mini slider double-click returns to its minimum (Auto)");
+            check (! mini.hasDefaultValue()
+                       && ! mini.isDoubleClickReturnEnabled(),
+                   "mini slider has no default (double-click inert) until one is declared");
+            mini.setDefaultValue (1.25);
+            check (mini.hasDefaultValue()
+                       && mini.isDoubleClickReturnEnabled()
+                       && mini.getDoubleClickReturnValue() == 1.25
+                       && mini.getValue() == 1.25,
+                   "mini slider setDefaultValue parks thumb and enables double-click return");
             // The same visible rail is now the LookAndFeel DEFAULT, so a
             // bare juce::Slider under ebs theming inherits it without
             // any per-instance colour calls.

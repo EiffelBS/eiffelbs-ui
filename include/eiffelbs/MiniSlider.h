@@ -13,11 +13,12 @@
 // setColour wins), with themed defaults (dim bed, accent fill/thumb),
 // so a bare widget is correct without any setColour call.
 //
-// Double-click returns the value to the slider MINIMUM by default
-// (JUCE's setDoubleClickReturnValue, enabled here): for ranges whose
-// minimum is the "Auto / engine default" sentinel that is exactly the
-// reset gesture, with no consumer code. Consumers whose default sits
-// elsewhere call setDoubleClickReturnValue(true, theirDefault).
+// No text box by default and no sentinel values: the slider shows a
+// plain value at all times. When the consumer declares a known
+// default with setDefaultValue(), the thumb parks on it and
+// double-clicking returns to it; with no declared default,
+// double-click does nothing. The JUCE value popup (hover/drag tip) is
+// enabled by default, like the Restore-panel sliders it mirrors.
 //
 // A consumer-enabled text box keeps working: the painted track area
 // shrinks by the box on whichever side the box sits.
@@ -33,6 +34,18 @@ namespace ebs
     class MiniSlider : public juce::Slider
     {
     public:
+        // Brace-init compatibility with plain juce::Slider declarations
+        // (`juce::Slider x { LinearHorizontal, NoTextBox }`): style and
+        // text-box position are the component's own choices, the
+        // arguments are accepted and applied where they differ.
+        MiniSlider (juce::Slider::SliderStyle styleToUse,
+                    juce::Slider::TextEntryBoxPosition boxPositionToUse)
+            : MiniSlider()
+        {
+            setSliderStyle (styleToUse);
+            setTextBoxStyle (boxPositionToUse, false, 0, 0);
+        }
+
         MiniSlider()
         {
             setSliderStyle (juce::Slider::LinearHorizontal);
@@ -43,11 +56,26 @@ namespace ebs
             setColour (juce::Slider::trackColourId,  accent());
             setColour (juce::Slider::thumbColourId,  accent());
 
-            // Double-click -> minimum (the Auto sentinel when the range
-            // starts at it). Clamped to the minimum by JUCE when a
-            // consumer later sets a non-zero range minimum.
-            setDoubleClickReturnValue (true, 0.0);
+            // JUCE value tip while hovering/dragging (the Restore-panel
+            // idiom): a small bubble at the thumb with the live value.
+            // A consumer-set parent via setPopupDisplayEnabled wins over
+            // this desktop-popup default.
+            setPopupDisplayEnabled (true, true, nullptr, 1500);
         }
+
+        /** Declare the known default value: parks the thumb on it and
+            enables double-click-to-default. Call after setRange.
+            Without a declared default, double-click does nothing. */
+        void setDefaultValue (double v)
+        {
+            defaultValue = v;
+            hasDefault = true;
+            setDoubleClickReturnValue (true, v);
+            setValue (v, juce::dontSendNotification);
+        }
+
+        bool hasDefaultValue() const noexcept { return hasDefault; }
+        double getDefaultValue() const noexcept { return defaultValue; }
 
         void paint (juce::Graphics& g) override
         {
@@ -103,5 +131,9 @@ namespace ebs
                            thumbCentreY - thumbWidth * 0.5f,
                            thumbWidth, thumbWidth);
         }
+
+    private:
+        double defaultValue = 0.0;
+        bool hasDefault = false;
     };
 } // namespace ebs
