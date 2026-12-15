@@ -2817,6 +2817,30 @@ int main()
                         "morph thumb rides the proportional position");
         }
 
+        // 3b) ebs::MiniSlider: full-length visible rail (the bed paints
+        // past the thumb, unlike a background-coloured stock track) and
+        // double-click-to-minimum enabled by default.
+        {
+            ebs::MiniSlider mini;
+            mini.setSize (120, 16);
+            mini.setRange (0.0, 5.0, 0.05);
+            mini.setValue (2.5, juce::dontSendNotification);   // thumb at centre
+            const auto miniImg = renderToImage (120, 16, [&] (juce::Graphics& g)
+                { mini.paint (g); });
+            auto railPx = 0, fillPx = 0;
+            for (int x = 70; x < 114; ++x)
+                if (miniImg.getPixelAt (x, 8).getAlpha() > 0)
+                    ++railPx;
+            for (int x = 8; x < 52; ++x)
+                if (miniImg.getPixelAt (x, 8).getAlpha() > 0)
+                    ++fillPx;
+            check (railPx >= 30 && fillPx >= 30,
+                   "mini slider rail stays visible past the thumb");
+            check (mini.isDoubleClickReturnEnabled()
+                       && mini.getDoubleClickReturnValue() == 0.0,
+                   "mini slider double-click returns to its minimum (Auto)");
+        }
+
         // 4) ebs::PowerToggle: engaged glow gold / idle grey / dimmed when off.
         constexpr auto countGold = [] (const juce::Image& img)
         {
