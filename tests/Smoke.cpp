@@ -2157,6 +2157,22 @@ int main()
                        && snap[2] == "Import: 4 stems written to disk",
                    "log keeps every line: a shared prefix never replaces one");
 
+            // 1b) ERROR SEVERITY. logErrorLine records exactly like
+            // logLine (history/count), the severity only steers how the
+            // BAR renders the last line (error colour + arrival pulse);
+            // the next ordinary line clears it.
+            ebs::StatusBar errBar;
+            errBar.logErrorLine ("Cover: no ABC score yet");
+            const auto errSnap = errBar.historySnapshot();
+            check ((int) errSnap.size() == 1
+                       && errSnap.back() == "Cover: no ABC score yet"
+                       && errBar.getTotalLoggedCount() == 1,
+                   "logErrorLine records into history like logLine");
+            errBar.logLine ("afterwards");
+            check (errBar.historySnapshot().back() == "afterwards"
+                       && errBar.getTotalLoggedCount() == 2,
+                   "an ordinary line after an error line records normally");
+
             // 2) ALIVE + INCREMENTAL. The window mirrors the history, then
             //    takes new lines with no reopen and no rebuild.
             ebs::LogView view;

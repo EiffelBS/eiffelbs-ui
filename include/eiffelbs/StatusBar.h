@@ -903,7 +903,8 @@ public:
         backgroundColourId = 0x1e4b0111,  ///< bar surface fill
         dividerColourId    = 0x1e4b0112,  ///< 1 px top separator line
         textColourId       = 0x1e4b0113,  ///< last-log-line + slot text
-        counterColourId    = 0x1e4b0114   ///< reserved (counter removed)
+        counterColourId    = 0x1e4b0114,  ///< reserved (counter removed)
+        errorTextColourId  = 0x1e4b0115   ///< last line after logErrorLine()
     };
 
     StatusBar()
@@ -927,6 +928,25 @@ public:
         single append instead of one per line. */
     void logLine (const juce::String& line)
     {
+        logLineInternal (line, false);
+    }
+
+    /** Error-severity twin of logLine(): the line is recorded and mirrored
+        exactly like a normal one, but while it is the bar's LAST line the
+        bar renders it in the error colour (errorTextColourId, default
+        danger()) with a short alpha pulse right after it lands, so a
+        refusal the user must act on cannot hide in the dim log text.
+        The next ordinary line clears the state. History/Log window text
+        is unchanged (plain strings, as before). */
+    void logErrorLine (const juce::String& line)
+    {
+        logLineInternal (line, true);
+    }
+
+    /** Shared body of logLine/logErrorLine (kept public like them: the
+        class is all PUBLIC API by design, consumers call through it). */
+    void logLineInternal (const juce::String& line, bool isError)
+    {
         // Unshapable controls (C0/C1) crash JUCE's HarfBuzz shaper on the
         // very next paint (missing-glyph jassert -> __debugbreak): strip
         // them once here so history, lastLine AND the Log window stay safe
@@ -936,7 +956,7 @@ public:
         // coalesced drain would just move the cost, not remove it.
         {
             const juce::ScopedLock sl (pendingLock);
-            pending.push_back (sanitizeForShaping (line));
+            pending.push_back ({ sanitizeForShaping (line), isError });
         }
 
         if (juce::MessageManager::existsAndIsCurrentThread())
@@ -1251,8 +1271,11 @@ public:
         }
 
         // Last line, LEFT-TRUNCATED (the tail is what matters), in the
-        // space the slots, action icon and meters left over.
-        g.setColour (resolved (textColourId, textDim()));
+        // space the slots, action icon and meters left over. An error
+        // line renders in the error colour, pulsing briefly on arrival
+        // so a refusal cannot hide in the dim log text.
+        g.setColour (lastLineIsError ? errorLineColour()
+                                     : resolved (textColourId, textDim()));
         const auto avail = juce::jmax (0.0f, logRightLimit - x - 8.0f);
         auto text   = lastLine;
         const float w = juce::GlyphArrangement::getStringWidth (
@@ -1412,6 +1435,27 @@ private:
     {
         spinnerPhase += 0.4f;
         repaint();
+        // The error pulse borrows this tick: once it has decayed and no
+        // activity claim needs the spinner, the timer stops again (the
+        // line stays steady red until the next ordinary line).
+        if (lastLineIsError && claims.empty()
+            && juce::Time::getMillisecondCounter() - errorPulseStartMs > 1700.0)
+            stopTimer();
+    }
+
+    /** The last line's colour while it is an error line: danger() by
+        default, alpha-pulsing for ~1.6 s after arrival, then steady. */
+    juce::Colour errorLineColour() const
+    {
+        auto c = resolved (errorTextColourId, danger());
+        const double age = juce::Time::getMillisecondCounter()
+                         - errorPulseStartMs;
+        if (age >= 0.0 && age < 1600.0)
+        {
+            const double pulse = 0.72 + 0.28 * std::sin (age * 0.012);
+            c = c.withAlpha ((float) juce::jlimit (0.0, 1.0, pulse));
+        }
+        return c;
     }
 
     /** Message-thread hop shared by every mutating entry point. */
@@ -1472,7 +1516,7 @@ private:
     {
         for (;;)
         {
-            std::vector<juce::String> batch;
+            std::vector<PendingLine> batch;
             {
                 const juce::ScopedLock sl (pendingLock);
                 batch.swap (pending);
@@ -1495,14 +1539,17 @@ private:
 
     /** Message thread: record the batch, cap the history, repaint, and
         mirror it into the Log window when one is open. */
-    void applyLines (const std::vector<juce::String>& batch)
+    void applyLines (const std::vector<PendingLine>& batch)
     {
         if (batch.empty())
             return;
 
+        std::vector<juce::String> texts;
+        texts.reserve (batch.size());
         for (const auto& line : batch)
         {
-            history.push_back (line);
+            history.push_back (line.text);
+            texts.push_back (line.text);
             totalLogged.fetch_add (1, std::memory_order_relaxed);
         }
 
@@ -1513,13 +1560,20 @@ private:
             ++dropped;
         }
 
-        lastLine = batch.back();
+        lastLine = batch.back().text;
+        lastLineIsError = batch.back().error;
+        if (lastLineIsError)
+        {
+            errorPulseStartMs = juce::Time::getMillisecondCounter();
+            if (! isTimerRunning())
+                startTimerHz (10);   // the pulse rides the spinner tick
+        }
         droppedTotal.fetch_add (dropped, std::memory_order_relaxed);
         repaint();
 
         if (auto* view = liveLogView())
         {
-            view->sync (batch, dropped);
+            view->sync (texts, dropped);
             view->setNotice (truncationNotice());
         }
     }
@@ -1577,14 +1631,21 @@ private:
     static constexpr int kDefaultMaxLines = 5000;
     std::deque<juce::String> history;
     juce::String lastLine;
+    bool lastLineIsError = false;        // bar renders it red+pulsing
+    double errorPulseStartMs = 0.0;      // message-thread clock of its arrival
     std::atomic<int> totalLogged    { 0 };
     std::atomic<int> droppedTotal   { 0 };
     std::atomic<int> maxHistoryLines { kDefaultMaxLines };
 
     // Cross-thread ingest: producers queue under the lock, and AT MOST ONE
     // posted flush drains the burst on the message thread.
+    struct PendingLine
+    {
+        juce::String text;
+        bool error = false;
+    };
     juce::CriticalSection pendingLock;
-    std::vector<juce::String> pending;
+    std::vector<PendingLine> pending;
     std::atomic<bool> flushPosted { false };
 
     // Activity segments + queue slot (message thread only; entries hop).
