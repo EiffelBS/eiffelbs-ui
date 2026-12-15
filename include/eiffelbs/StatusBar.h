@@ -1512,6 +1512,13 @@ private:
     }
 
     /** Message thread: drain every queued line, one batch at a time. */
+    /** One queued log line plus its severity (see logErrorLine). */
+    struct PendingLine
+    {
+        juce::String text;
+        bool error = false;
+    };
+
     void flushPending()
     {
         for (;;)
@@ -1639,11 +1646,6 @@ private:
 
     // Cross-thread ingest: producers queue under the lock, and AT MOST ONE
     // posted flush drains the burst on the message thread.
-    struct PendingLine
-    {
-        juce::String text;
-        bool error = false;
-    };
     juce::CriticalSection pendingLock;
     std::vector<PendingLine> pending;
     std::atomic<bool> flushPosted { false };
