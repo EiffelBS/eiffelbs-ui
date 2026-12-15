@@ -51,10 +51,11 @@ namespace ebs
             setSliderStyle (juce::Slider::LinearHorizontal);
             setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
 
-            setColour (juce::Slider::backgroundColourId,
-                       textDim().withAlpha (0.45f));
-            setColour (juce::Slider::trackColourId,  accent());
-            setColour (juce::Slider::thumbColourId,  accent());
+            // Preferred look (author choice, ex-Restore sliders): solid
+            // panelBorder bed, accent fill, softer accent thumb.
+            setColour (juce::Slider::backgroundColourId, panelBorder());
+            setColour (juce::Slider::trackColourId,      accent());
+            setColour (juce::Slider::thumbColourId,      accentSoft());
 
             // JUCE value tip while hovering/dragging (the Restore-panel
             // idiom): a small bubble at the thumb with the live value.

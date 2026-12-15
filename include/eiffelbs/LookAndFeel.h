@@ -158,12 +158,13 @@ namespace ebs
             setColour (juce::ScrollBar::trackColourId,       bgDark());
 
             // --- Slider ---------------------------------------------------
-            // The unfilled rail stays VISIBLE (dim bed): a dark
-            // background-coloured track made sliders look truncated past
-            // the thumb on dark frames (author report: "a 0.7 slider
-            // looks like it can only reach 0.7"). Instance setColour
-            // still wins for consumers that theme their own rail.
-            setColour (juce::Slider::backgroundColourId, textDim().withAlpha (0.45f));
+            // The unfilled rail stays VISIBLE (solid panelBorder bed,
+            // the preferred slider look): a dark background-coloured
+            // track made sliders look truncated past the thumb on dark
+            // frames (author report: "a 0.7 slider looks like it can
+            // only reach 0.7"). Instance setColour still wins for
+            // consumers that theme their own rail.
+            setColour (juce::Slider::backgroundColourId, panelBorder());
             setColour (juce::Slider::trackColourId,      accent());
             setColour (juce::Slider::thumbColourId,      accent());
 

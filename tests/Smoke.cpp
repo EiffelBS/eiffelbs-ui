@@ -2853,7 +2853,7 @@ int main()
             // any per-instance colour calls.
             ebs::LookAndFeel lnf;
             check (lnf.findColour (juce::Slider::backgroundColourId)
-                       == ebs::textDim().withAlpha (0.45f)
+                       == ebs::panelBorder()
                        && lnf.findColour (juce::Slider::trackColourId)
                               == ebs::accent()
                        && lnf.findColour (juce::Slider::thumbColourId)
