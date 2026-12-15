@@ -37,6 +37,11 @@ namespace ebs
             setColour (juce::Slider::backgroundColourId, bgPanel());
             setColour (juce::Slider::trackColourId,      accent().withAlpha (0.7f));
             setColour (juce::Slider::thumbColourId,      accent());
+
+            // Double-click returns to the pivot centre (0.5 on the
+            // intended 0..1 blend ranges). Other ranges call
+            // setDoubleClickReturnValue themselves after setRange.
+            setDoubleClickReturnValue (true, 0.5);
         }
 
         void paint (juce::Graphics& g) override

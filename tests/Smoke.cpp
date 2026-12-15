@@ -2815,6 +2815,9 @@ int main()
                         "morph pivot-centred fill composes accent over bed");
             checkPixel (morphImg, { 33, 8 }, ebs::accent(),
                         "morph thumb rides the proportional position");
+            check (morph.isDoubleClickReturnEnabled()
+                       && morph.getDoubleClickReturnValue() == 0.5,
+                   "morph slider double-click returns to its centre");
         }
 
         // 3b) ebs::MiniSlider: full-length visible rail (the bed paints
@@ -2839,6 +2842,17 @@ int main()
             check (mini.isDoubleClickReturnEnabled()
                        && mini.getDoubleClickReturnValue() == 0.0,
                    "mini slider double-click returns to its minimum (Auto)");
+            // The same visible rail is now the LookAndFeel DEFAULT, so a
+            // bare juce::Slider under ebs theming inherits it without
+            // any per-instance colour calls.
+            ebs::LookAndFeel lnf;
+            check (lnf.findColour (juce::Slider::backgroundColourId)
+                       == ebs::textDim().withAlpha (0.45f)
+                       && lnf.findColour (juce::Slider::trackColourId)
+                              == ebs::accent()
+                       && lnf.findColour (juce::Slider::thumbColourId)
+                              == ebs::accent(),
+                   "look-and-feel ships visible slider rail defaults");
         }
 
         // 4) ebs::PowerToggle: engaged glow gold / idle grey / dimmed when off.
