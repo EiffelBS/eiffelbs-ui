@@ -1970,7 +1970,10 @@ int main()
             ebs::IconButton::Shape::save,    ebs::IconButton::Shape::expand,
             ebs::IconButton::Shape::compress,
             ebs::IconButton::Shape::pause,
-            ebs::IconButton::Shape::plus
+            ebs::IconButton::Shape::plus,
+            ebs::IconButton::Shape::focus,
+            ebs::IconButton::Shape::dice,
+            ebs::IconButton::Shape::edit
         };
         bool allShapesInk = true;
         for (const auto s : shapes)
