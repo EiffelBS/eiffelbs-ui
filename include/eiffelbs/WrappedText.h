@@ -175,7 +175,7 @@ namespace ebs
                 return text;
 
             const auto ellipsis = juce::String::charToString (0x2026);   // one glyph, U+2026
-            const double spaceW = font.getStringWidth (" ");
+            const double spaceW = juce::GlyphArrangement::getStringWidth (font, " ");
             juce::String out;
             int lines = 0;
 
@@ -186,7 +186,7 @@ namespace ebs
 
                 for (const auto& word : juce::StringArray::fromTokens (forced, " \t", {}))
                 {
-                    const double wordW = font.getStringWidth (word);
+                    const double wordW = juce::GlyphArrangement::getStringWidth (font, word);
 
                     if (line.isEmpty())
                     {
@@ -260,7 +260,7 @@ namespace ebs
 
             auto words = juce::StringArray::fromTokens (lines[lines.size() - 1], " ", {});
 
-            while (! words.isEmpty() && font.getStringWidth (joinWords (words) + ellipsis) > w)
+            while (! words.isEmpty() && juce::GlyphArrangement::getStringWidth (font, joinWords (words) + ellipsis) > w)
                 words.remove (words.size() - 1);   // drop the tail word: the mark has to fit inside the width
 
             lines.set (lines.size() - 1, joinWords (words) + ellipsis);

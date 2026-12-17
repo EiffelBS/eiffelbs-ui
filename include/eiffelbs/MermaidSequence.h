@@ -209,7 +209,7 @@ public:
             g.setFont (labelFont);
             const auto tabWidth = juce::jmin (
                 box.getWidth() - 18.0f,
-                labelFont.getStringWidthFloat (item.text) + 14.0f);
+                juce::GlyphArrangement::getStringWidth (labelFont, item.text) + 14.0f);
             const auto tabHeight = labelFont.getHeight() + 4.0f;
             juce::Rectangle<float> tab (box.getX() + 4.0f, box.getY() + 4.0f,
                                         tabWidth, tabHeight);
@@ -483,7 +483,7 @@ private:
 
     float participantBoxWidth (const Participant& participant) const
     {
-        return labelFont.getStringWidthFloat (participant.label) + 22.0f;
+        return juce::GlyphArrangement::getStringWidth (labelFont, participant.label) + 22.0f;
     }
 
     float requiredSpacing() const
@@ -625,7 +625,7 @@ private:
         if (label.isNotEmpty())
         {
             const auto middle = (x1 + x2) * 0.5f;
-            const auto widthOfText = labelFont.getStringWidthFloat (label);
+            const auto widthOfText = juce::GlyphArrangement::getStringWidth (labelFont, label);
             const auto boxWidth = juce::jmin (naturalWidth - 8.0f,
                                               widthOfText + 10.0f);
             const juce::Rectangle<float> box (middle - boxWidth * 0.5f,
@@ -663,7 +663,7 @@ private:
         else
         {
             const auto textWidth = juce::jmax (
-                60.0f, labelFont.getStringWidthFloat (item.text) + 16.0f);
+                60.0f, juce::GlyphArrangement::getStringWidth (labelFont, item.text) + 16.0f);
             const auto boxWidth = juce::jlimit (80.0f, 260.0f, textWidth);
             box = { item.side < 0 ? leftX - boxWidth - 12.0f : leftX + 12.0f,
                     item.y - 16.0f, boxWidth, 32.0f };

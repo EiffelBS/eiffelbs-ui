@@ -849,7 +849,7 @@ namespace ebs
         {
             g.setFont (ebs::fontHint());
             const int w = (int) std::ceil (
-                ebs::fontHint().getStringWidth (text)) + 10;
+                juce::GlyphArrangement::getStringWidth (ebs::fontHint(), text)) + 10;
             const int h = 14;
             auto box = juce::Rectangle<int> (x, 2, w, h);
             if (! left)

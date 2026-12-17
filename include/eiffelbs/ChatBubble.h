@@ -551,8 +551,8 @@ public:
             {
                 // The collapsed state IS the affordance: a pill naming what
                 // is folded away, with a chevron pointing at its state.
-                const int labelW = juce::roundToInt (
-                    ebs::fontHint().getStringWidth (header));
+                const int labelW = juce::GlyphArrangement::getStringWidthInt (
+                    ebs::fontHint(), header);
                 const int pillW = juce::jmin (w - avatarReserve(),
                                               labelW + chevronSide + pillPad * 2);
                 const int px = side == Side::assistant
@@ -736,7 +736,7 @@ public:
         for (int c = 0; c < columns; ++c)
         {
             colX[(size_t) c] = x;
-            x += colW[(size_t) c] + (c + 1 < columns ? font.getStringWidthFloat (" │ ") : 0.0f);
+            x += colW[(size_t) c] + (c + 1 < columns ? juce::GlyphArrangement::getStringWidth (font, " │ ") : 0.0f);
         }
 
         // Header row + rule.
@@ -748,8 +748,8 @@ public:
                 ? block.tableRows[0][c] : juce::String();
             const int align = block.tableAlign[(size_t) c];
             float cellX = colX[(size_t) c];
-            if (align == 1)       cellX += (colW[(size_t) c] - font.getStringWidthFloat (cell)) * 0.5f;
-            else if (align == 2)  cellX += colW[(size_t) c] - font.getStringWidthFloat (cell);
+            if (align == 1)       cellX += (colW[(size_t) c] - juce::GlyphArrangement::getStringWidth (font, cell)) * 0.5f;
+            else if (align == 2)  cellX += colW[(size_t) c] - juce::GlyphArrangement::getStringWidth (font, cell);
             g.setColour (ebs::accent());
             g.drawText (cell, (int) cellX, rowY,
                         (int) colW[(size_t) c], rowH,
@@ -769,8 +769,8 @@ public:
                 const auto cell = c < row.size() ? row[c] : juce::String();
                 const int align = block.tableAlign[(size_t) c];
                 float cellX = colX[(size_t) c];
-                if (align == 1)       cellX += (colW[(size_t) c] - font.getStringWidthFloat (cell)) * 0.5f;
-                else if (align == 2)  cellX += colW[(size_t) c] - font.getStringWidthFloat (cell);
+                if (align == 1)       cellX += (colW[(size_t) c] - juce::GlyphArrangement::getStringWidth (font, cell)) * 0.5f;
+                else if (align == 2)  cellX += colW[(size_t) c] - juce::GlyphArrangement::getStringWidth (font, cell);
                 g.setColour (ebs::text());
                 g.drawText (cell, (int) cellX, rowY,
                             (int) colW[(size_t) c], rowH,

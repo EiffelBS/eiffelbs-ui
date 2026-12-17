@@ -193,7 +193,7 @@ namespace ebs
                 glyphs.addLineOfText (font, ch, cursor, 0.0f);   // baseline at y = 0
 
                 if (i < caps.length() - 1)
-                    cursor += font.getStringWidth (ch) + kBandLetterSpacing;
+                    cursor += juce::GlyphArrangement::getStringWidth (font, ch) + kBandLetterSpacing;
             }
 
             const auto bb = glyphs.getBoundingBox (0, glyphs.getNumGlyphs(), false);   // measured, not estimated

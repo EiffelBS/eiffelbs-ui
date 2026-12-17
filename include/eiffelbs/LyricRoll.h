@@ -503,7 +503,7 @@ public:
             // Width from the TEXT, never the piano gutter: with the gutter
             // hidden pianoWidth() is 0 and a 12px box elides every label
             // to "..." - the bug OT's LyricRoll (pianoVisible=false) showed.
-            const int labelW = g.getCurrentFont().getStringWidth (label) + 4;
+            const int labelW = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) + 4;
             g.drawText (label, x + 2, 1, labelW, rulerHeight - 2,
                         juce::Justification::left);
         }

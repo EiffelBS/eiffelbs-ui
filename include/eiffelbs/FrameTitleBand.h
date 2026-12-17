@@ -140,7 +140,7 @@ namespace ebs
 
         for (int i = 0; i < text.length(); ++i)
         {
-            total += font.getStringWidth (text.substring (i, i + 1));   // the advance JUCE gives this glyph
+            total += juce::GlyphArrangement::getStringWidth (font, text.substring (i, i + 1));   // the advance JUCE gives this glyph
 
             if (i < text.length() - 1)
                 total += kBandLetterSpacing;   // between letters only, never after the last one
@@ -270,7 +270,7 @@ namespace ebs
                 glyphs.addLineOfText (font, ch, cursor, 0.0f);   // one glyph per call, baseline at y = 0
 
                 if (i < caps.length() - 1)
-                    cursor += font.getStringWidth (ch) + kBandLetterSpacing;   // gap AFTER each interior glyph
+                    cursor += juce::GlyphArrangement::getStringWidth (font, ch) + kBandLetterSpacing;   // gap AFTER each interior glyph
             }
 
             const auto bb = glyphs.getBoundingBox (0, glyphs.getNumGlyphs(), false);   // measured, not estimated

@@ -482,9 +482,9 @@ private:
             int w = 0;
             for (const auto& t : rows)
             {
-                w = juce::jmax (w, (int) bodyFont().getStringWidth (t.id));
+                w = juce::jmax (w, juce::GlyphArrangement::getStringWidthInt (bodyFont(), t.id));
                 if (t.description.isNotEmpty())
-                    w = juce::jmax (w, (int) bodyFont().getStringWidth (
+                    w = juce::jmax (w, juce::GlyphArrangement::getStringWidthInt (bodyFont(),
                                            t.id + "   " + t.description));
             }
             return w + 28;
@@ -536,7 +536,7 @@ private:
                 g.fillAll (ebs::bgPanel());
             g.setColour (isSelected ? ebs::accent() : ebs::text());
             g.setFont (bodyFont());
-            const int idW = (int) bodyFont().getStringWidth (t.id) + 8;
+            const int idW = juce::GlyphArrangement::getStringWidthInt (bodyFont(), t.id) + 8;
             g.drawText (t.id, 6, 0, idW, h, juce::Justification::centredLeft,
                         true);
             if (t.description.isNotEmpty())
@@ -759,7 +759,7 @@ private:
 
     int chipWidth (const juce::String& id) const
     {
-        return (int) hintFont().getStringWidth (id) + 26;
+        return juce::GlyphArrangement::getStringWidthInt (hintFont(), id) + 26;
     }
 
     int chipHeight() const { return juce::roundToInt (20.0f * textScale); }

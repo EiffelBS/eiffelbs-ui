@@ -1,4 +1,4 @@
-﻿// MenuChevronButton.h
+// MenuChevronButton.h
 // eiffelbs-ui - shared menu button (EiffelBS design system).
 //
 // Copyright (C) 2026 EiffelBS. Licensed under AGPLv3.
@@ -85,7 +85,7 @@ namespace ebs
             if (trailed)
             {
                 auto trail = textArea.removeFromRight (
-                    (int) std::ceil (ebs::fontHint().getStringWidth (trailingText))
+                    (int) std::ceil (juce::GlyphArrangement::getStringWidth (ebs::fontHint(), trailingText))
                     + labelGap());
                 g.setColour (isEnabled() ? ebs::textDim()
                                          : ebs::textDim().withAlpha (0.35f));
@@ -151,9 +151,9 @@ namespace ebs
         {
             return pad()
                  + (withIcon ? iconSlot() : 0)
-                 + (int) std::ceil (ebs::fontHint().getStringWidth (text))
+                 + (int) std::ceil (juce::GlyphArrangement::getStringWidth (ebs::fontHint(), text))
                  + (trailing.isNotEmpty()
-                        ? (int) std::ceil (ebs::fontHint().getStringWidth (trailing))
+                        ? (int) std::ceil (juce::GlyphArrangement::getStringWidth (ebs::fontHint(), trailing))
                            + labelGap() + trailingGap()
                          : 0)
                  + chevronSlot() + pad();

@@ -4293,7 +4293,7 @@ int main()
                                                u8 ({ 0xE9, 0x97, 0xAA, 0xE9, 0x99, 0x8D }) };
 
          auto reverbHeaderNeed = [] (const juce::String& text) -> int
-         { return 18 + static_cast<int> (ebs::fontToggleButton().getStringWidth (text)) + 2; };
+         { return 18 + juce::GlyphArrangement::getStringWidthInt (ebs::fontToggleButton(), text) + 2; };
 
          for (int i = 0; i < leadNames.size(); ++i)
          {
@@ -4583,7 +4583,7 @@ int main()
             bool tailFits = true;
 
             for (const auto& l : juce::StringArray::fromTokens (shown, "\n", {}))
-                if (ebs::fontBody().getStringWidth (l) > narrow)
+                if (juce::GlyphArrangement::getStringWidth (ebs::fontBody(), l) > narrow)
                     tailFits = false;
 
             check (tailFits, "the mark never pushes a kept line past the width it was told to keep");

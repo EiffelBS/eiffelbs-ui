@@ -147,7 +147,7 @@ override `checkboxFillColourId` per instance (or through
 
 ## Requirements
 
-- JUCE 8 (the smoke test fetches 8.0.8; pass `EIFFELBS_UI_JUCE_DIR` to test
+- JUCE 8 (the smoke test fetches 8.0.15; pass `EIFFELBS_UI_JUCE_DIR` to test
   against your own checkout).
 - C++20, CMake 3.22+.
 - Since **v0.12.7** the INTERFACE target also links `juce::juce_gui_extra`
@@ -212,7 +212,7 @@ cmake --build build --config Release
 build\Release\eiffelbs-ui-smoke.exe
 ```
 
-Without `EIFFELBS_UI_JUCE_DIR` the test fetches JUCE 8.0.8 (shallow clone).
+Without `EIFFELBS_UI_JUCE_DIR` the test fetches JUCE 8.0.15 (shallow clone).
 
 ## Versioning contract
 

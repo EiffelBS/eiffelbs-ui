@@ -201,7 +201,7 @@ public:
             {
                 const auto valueText = juce::String (
                     juce::roundToInt (slices[i].value));
-                const auto valueWidth = labelFont.getStringWidthFloat (valueText);
+                const auto valueWidth = juce::GlyphArrangement::getStringWidth (labelFont, valueText);
                 g.setColour (ebs::textDim());
                 g.setFont (labelFont);
                 g.drawText (valueText,
@@ -210,7 +210,7 @@ public:
             }
 
             const auto percent = juce::String (ratio * 100.0, 1) + "%";
-            const auto percentWidth = labelFont.getStringWidthFloat (percent);
+            const auto percentWidth = juce::GlyphArrangement::getStringWidth (labelFont, percent);
             g.setColour (ebs::textDim());
             g.setFont (labelFont);
             g.drawText (percent, row.removeFromRight (percentWidth + 2.0f),

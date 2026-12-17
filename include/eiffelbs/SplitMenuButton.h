@@ -240,7 +240,7 @@ private:
 
     int textWidth() const
     {
-        return (int) std::ceil (ebs::fontHint().getStringWidth (primaryText));
+        return juce::GlyphArrangement::getStringWidthInt (ebs::fontHint(), primaryText);
     }
 
     juce::Rectangle<int> menuArea() const

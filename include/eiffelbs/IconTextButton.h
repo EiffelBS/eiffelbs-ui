@@ -107,7 +107,7 @@ namespace ebs
         int widthForLabel() const
         {
             const int labelW = (int) std::ceil (
-                font.getStringWidth (getButtonText()));
+                juce::GlyphArrangement::getStringWidth (font, getButtonText()));
             return 7 + (int) (iconSide * 1.30f) + gap_ + labelW + 7;
         }
 

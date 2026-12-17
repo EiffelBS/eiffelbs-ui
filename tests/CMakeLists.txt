@@ -1,6 +1,6 @@
 # Standalone smoke test for eiffelbs-ui.
 #
-# Fetches JUCE 8.0.8 (the same pin the EiffelBS apps share). To reuse an
+# Fetches JUCE 8.0.15 (the same pin the EiffelBS apps share). To reuse an
 # existing local checkout instead of downloading ~150 MB:
 #   cmake -B build -DEIFFELBS_UI_BUILD_SMOKE_TEST=ON \
 #         -DEIFFELBS_UI_JUCE_DIR="C:/path/to/JUCE"
@@ -21,7 +21,7 @@ set(BUILD_SHARED_LIBS  OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(JUCE
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG        8.0.8
+    GIT_TAG        8.0.15
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(JUCE)
 

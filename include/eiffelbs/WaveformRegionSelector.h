@@ -196,7 +196,7 @@ public:
             auto label = juce::String (startSel, 2) + " - " + juce::String (endSel, 2)
                        + " s  (" + juce::String (endSel - startSel, 2) + " s)";
             const auto font = ebs::fontHint();
-            const int tw = (int) std::ceil (font.getStringWidthFloat (label)) + 10;
+            const int tw = (int) std::ceil (juce::GlyphArrangement::getStringWidth (font, label)) + 10;
             int x = (int) x0 + 4;
             if (x + tw > getWidth() - 2)
                 x = juce::jmax (2, getWidth() - tw - 2);

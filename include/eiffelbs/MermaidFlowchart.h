@@ -495,7 +495,7 @@ private:
                 const auto candidate = line.isEmpty() ? word
                                                       : line + " " + word;
                 if (! line.isEmpty()
-                    && labelFont.getStringWidthFloat (candidate) > maxTextWidth)
+                    && juce::GlyphArrangement::getStringWidth (labelFont, candidate) > maxTextWidth)
                 {
                     lines.push_back (line);
                     line = word;
@@ -526,7 +526,7 @@ private:
             float textWidth = 1.0f;
             for (const auto& line : node.labelLines)
                 textWidth = juce::jmax (
-                    textWidth, labelFont.getStringWidthFloat (line));
+                    textWidth, juce::GlyphArrangement::getStringWidth (labelFont, line));
             const float textHeight = (float) node.labelLines.size() * lineHeight;
 
             switch (node.shape)
@@ -776,7 +776,7 @@ private:
 
             if (edge.label.isNotEmpty())
             {
-                const auto width = labelFont.getStringWidthFloat (edge.label);
+                const auto width = juce::GlyphArrangement::getStringWidth (labelFont, edge.label);
                 const auto height = labelFont.getHeight();
                 juce::Rectangle<float> box (labelAt.x - width * 0.5f - 3.0f,
                                             labelAt.y - height * 0.5f - 1.0f,

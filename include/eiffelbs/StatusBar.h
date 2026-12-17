@@ -324,9 +324,9 @@ public:
             int from = 0, to = 0;
             if (hasSelection() && selectionSpan (i, from, to) && to > from)
             {
-                const auto pre = font().getStringWidthFloat (
+                const auto pre = juce::GlyphArrangement::getStringWidth (font(),
                     rowText.substring (0, from));
-                const auto sel = font().getStringWidthFloat (
+                const auto sel = juce::GlyphArrangement::getStringWidth (font(),
                     rowText.substring (from, to));
                 g.setColour (accentSoft().withAlpha (0.35f));
                 g.fillRect (juce::Rectangle<float> (
@@ -485,7 +485,7 @@ private:
             }
             if (i < rowText.length())
                 w += juce::roundToInt (
-                    f.getStringWidthFloat (rowText.substring (i, i + 1)));
+                    juce::GlyphArrangement::getStringWidth (f, rowText.substring (i, i + 1)));
         }
         return { row, best };
     }
@@ -597,7 +597,7 @@ private:
         }
         const auto f = font();
         const int maxW = textWidth();
-        if (juce::roundToInt (f.getStringWidthFloat (line)) <= maxW)
+        if (juce::roundToInt (juce::GlyphArrangement::getStringWidth (f, line)) <= maxW)
         {
             push (line);
             return;
@@ -610,7 +610,7 @@ private:
             const auto ch = line[i];
             const juce::String one = juce::String::charToString (ch);
             current += one;
-            w += juce::roundToInt (f.getStringWidthFloat (one));
+            w += juce::roundToInt (juce::GlyphArrangement::getStringWidth (f, one));
             if (ch == ' ')
                 lastSpace = current.length() - 1;
             if (current.length() > 1 && w > maxW)
@@ -626,7 +626,7 @@ private:
                     current = current.getLastCharacters (1);
                 }
                 lastSpace = -1;
-                w = juce::roundToInt (f.getStringWidthFloat (current));
+                w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (f, current));
             }
         }
         push (current);
