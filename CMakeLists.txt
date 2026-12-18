@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.30 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.31 LANGUAGES C CXX)
+
+# v0.93.31: IconTextButton honours ComponentID "primary": solid accent fill
+# with white glyph and label (same rest/hover/down states as a primary
+# TextButton), so labelled icon action buttons keep the accent CTA look.
+# Additive; neutral pills and widthForLabel() are unchanged.
 
 # v0.93.12: GuidedTour::Step gains an optional targetSubRect (spotlight a
 # sub-region of the target - e.g. a legend box painted inside a larger

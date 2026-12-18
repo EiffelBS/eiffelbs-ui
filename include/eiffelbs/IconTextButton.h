@@ -89,8 +89,18 @@ namespace ebs
             paintButton (g, over, down);
         }
 
+        /** Paints the icon+label button. A primary action is requested with
+            setComponentID ("primary"), exactly like LookAndFeel's TextButton
+            primary: solid accent fill, white label and glyph, brighter on
+            hover and darker when pressed. Everything else keeps the neutral
+            pill (IconTextButton's historical look). */
         void paintButton (juce::Graphics& g, bool over, bool down) override
         {
+            if (getComponentID() == "primary")
+            {
+                paintPrimary (g, over, down);
+                return;
+            }
             // ONE pill language for the whole app (PillPainter.h): uniform
             // chrome at rest, an unmistakable hover, and a destructive glyph
             // turning red under the pointer. The author asked for every icon
@@ -112,6 +122,45 @@ namespace ebs
         }
 
     private:
+        void paintPrimary (juce::Graphics& g, bool over, bool down)
+        {
+            // Mirrors LookAndFeel::drawButtonBackground / drawButtonText for
+            // a TextButton whose ComponentID is "primary": solid accent at
+            // rest, brighter on hover, darker when down, 4 px corners, white
+            // ink (dimmed while disabled). The glyph leads the label on the
+            // same baseline row; the width is always widthForLabel(), so the
+            // pair sits with the same 7 px margins as a neutral pill.
+            const auto area = getLocalBounds();
+            const auto b = area.toFloat().reduced (0.5f);
+            const auto fill = down ? accent().darker (0.10f)
+                              : over ? accent().brighter (0.08f)
+                                     : accent();
+            g.setColour (fill);
+            g.fillRoundedRectangle (b, 4.0f);
+
+            auto row = area.reduced (7, 0);
+            const int iconW = (int) std::ceil (iconSide * 1.30f);
+            const int labelW = juce::GlyphArrangement::getStringWidthInt (
+                font, getButtonText());
+            // Natural width centres the pair (a wider CTA such as a full-row
+            // action must not glue its glyph to the far left); widthForLabel
+            // asks for exactly this content plus the 7 px side margins.
+            if (row.getWidth() > iconW + gap_ + labelW)
+                row = row.withSizeKeepingCentre (iconW + gap_ + labelW,
+                                                 row.getHeight());
+            auto iconBox = row.removeFromLeft (iconW).toFloat();
+            const auto ink = isEnabled() ? juce::Colours::white : textDim();
+            g.setColour (ink);
+            g.fillPath (IconButton::glyphPath (shape,
+                                               iconBox.withSizeKeepingCentre (
+                                                   iconSide, iconSide),
+                                               false, false, iconSide));
+            row.removeFromLeft (gap_);
+            g.setFont (font);
+            g.drawText (getButtonText(), row,
+                        juce::Justification::centredLeft, false);
+        }
+
         IconButton::Shape shape;
         float iconSide = 10.0f;
         int   gap_     = 4;

@@ -1634,6 +1634,42 @@ int main()
                    "PillButton follows the same destructive hover rule");
         }
 
+        // A PRIMARY IconTextButton follows the TextButton "primary" contract:
+        // solid accent fill with white glyph and label (not the outlined
+        // neutral pill), so action buttons keep the accent CTA they had.
+        {
+            const auto nearColour = [] (juce::Colour a, juce::Colour b)
+            {
+                return a.getAlpha() > 200
+                    && std::abs ((int) a.getRed() - (int) b.getRed()) < 26
+                    && std::abs ((int) a.getGreen() - (int) b.getGreen()) < 26
+                    && std::abs ((int) a.getBlue() - (int) b.getBlue()) < 26;
+            };
+            ebs::IconTextButton b (ebs::IconButton::Shape::sparkle, "Generate");
+            b.setFont (ebs::fontHint());
+            b.setComponentID ("primary");
+            b.setSize (b.widthForLabel(), 24);
+            juce::Image img (juce::Image::ARGB, b.getWidth(), b.getHeight(), true);
+            {
+                juce::Graphics g (img);
+                b.paintForTest (g, false, false);
+            }
+            int accentPixels = 0, whitePixels = 0;
+            for (int y = 0; y < img.getHeight(); ++y)
+                for (int x = 0; x < img.getWidth(); ++x)
+                {
+                    const auto p = img.getPixelAt (x, y);
+                    if (nearColour (p, ebs::accent()))
+                        ++accentPixels;
+                    if (nearColour (p, juce::Colours::white))
+                        ++whitePixels;
+                }
+            check (accentPixels > 120,
+                   "a primary icon-text button rests filled with the accent colour");
+            check (whitePixels > 12,
+                   "a primary icon-text button paints its glyph and label white");
+        }
+
         // CLEARABLE EDITOR: the clear x appears with text, the eye masks.
         {
             ebs::ClearableEditor editor;
