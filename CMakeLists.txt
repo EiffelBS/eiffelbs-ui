@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.31 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.32 LANGUAGES C CXX)
+
+# v0.93.32: primary IconTextButton gets a real 14 px side inset and a 6 px
+# text-metric guard so translated labels are never shaved at the rounded edge.
 
 # v0.93.31: IconTextButton honours ComponentID "primary": solid accent fill
 # with white glyph and label (same rest/hover/down states as a primary

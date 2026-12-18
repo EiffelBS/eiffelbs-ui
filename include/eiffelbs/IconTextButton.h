@@ -118,6 +118,14 @@ namespace ebs
         {
             const int labelW = (int) std::ceil (
                 juce::GlyphArrangement::getStringWidth (font, getButtonText()));
+            const int iconW = (int) std::ceil (iconSide * 1.30f);
+            if (getComponentID() == "primary")
+            {
+                // Primary CTAs keep a real 14 px side inset plus a small
+                // advance-rounding guard: a measured label must never have
+                // its final glyph shaved by the rounded edge.
+                return 14 + iconW + gap_ + labelW + 6 + 14;
+            }
             return 7 + (int) (iconSide * 1.30f) + gap_ + labelW + 7;
         }
 
@@ -138,13 +146,14 @@ namespace ebs
             g.setColour (fill);
             g.fillRoundedRectangle (b, 4.0f);
 
-            auto row = area.reduced (7, 0);
+            constexpr int sideInset = 14;
+            auto row = area.reduced (sideInset, 0);
             const int iconW = (int) std::ceil (iconSide * 1.30f);
-            const int labelW = juce::GlyphArrangement::getStringWidthInt (
-                font, getButtonText());
+            const int labelW = (int) std::ceil (
+                juce::GlyphArrangement::getStringWidth (font, getButtonText())) + 6;
             // Natural width centres the pair (a wider CTA such as a full-row
             // action must not glue its glyph to the far left); widthForLabel
-            // asks for exactly this content plus the 7 px side margins.
+            // asks for exactly this content plus the 14 px side margins.
             if (row.getWidth() > iconW + gap_ + labelW)
                 row = row.withSizeKeepingCentre (iconW + gap_ + labelW,
                                                  row.getHeight());
@@ -157,7 +166,7 @@ namespace ebs
                                                false, false, iconSide));
             row.removeFromLeft (gap_);
             g.setFont (font);
-            g.drawText (getButtonText(), row,
+            g.drawText (getButtonText(), row.removeFromLeft (labelW),
                         juce::Justification::centredLeft, false);
         }
 
