@@ -65,6 +65,12 @@ public:
     std::function<juce::String (int)> onTabLabel;
     /** Glyph for tab `i`, or nullopt for text-only (default: none). */
     std::function<std::optional<IconButton::Shape> (int)> onTabIcon;
+    /** Called after a CLICK on one of the pills switched the tabs (press
+        and release on the same slot). Programmatic setCurrentTabIndex()
+        calls, wheel scrolling and the one-second hover-to-activate during
+        an OS file drag never fire it, so a host can treat this as the
+        user's own tab choice - e.g. to offer a tab's first-run tour. */
+    std::function<void (int)> onTabClicked;
 
     /** Width the pill ASKS for: one slot per tab, every slot as wide as the
      *  WIDEST label at the fixed type size, plus trailing air after the
@@ -228,7 +234,10 @@ public:
         // ever reach tabs 0 and 1). The pointer x is in PILL space, so
         // scrollPos is added back to get the strip-space slot: without it a
         // scrolled strip would activate the tab one or two places away.
+        const bool changed = idx != tabbed.getCurrentTabIndex();
         tabbed.setCurrentTabIndex (idx);   // fires TabsBar::currentTabChanged
+        if (changed && onTabClicked != nullptr)
+            onTabClicked (idx);            // a real click switched the tab
         targetPillPos = static_cast<float> (idx);
         retargetScroll (idx);              // bring the freshly picked tab into view
         repaint();

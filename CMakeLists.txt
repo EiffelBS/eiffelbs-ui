@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.33 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.34 LANGUAGES C CXX)
 
 # v0.93.33: GuidedTour's bubble owns its clicks even when a large spotlight
 # hole lies underneath it (a click on Next reached the sidebar row instead of

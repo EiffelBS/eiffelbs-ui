@@ -1922,6 +1922,48 @@ int main()
             check (inkPixels (img) > 0, "a pill tab bar paints");
         }
 
+        // PILL TAB SWITCH: a click on a pill reports the switched index to
+        // the host (the editor's per-tab auto-tour hook), while a programmatic
+        // tab switch does not - so code-driven tab changes never pass for a
+        // user choice.
+        {
+            juce::TabbedComponent tabs (juce::TabbedButtonBar::TabsAtTop);
+            tabs.setBounds (0, 0, 640, 240);
+            tabs.addTab ("One", ebs::bgDark(), new juce::Component(), true);
+            tabs.addTab ("Two", ebs::bgDark(), new juce::Component(), true);
+            tabs.addTab ("Three", ebs::bgDark(), new juce::Component(), true);
+
+            ebs::PillTabSwitch switcher (tabs);
+            switcher.setSize (switcher.preferredWidth(), 28);
+            int clicked = -1;
+            switcher.onTabClicked = [&clicked] (int index) { clicked = index; };
+
+            tabs.setCurrentTabIndex (1);   // programmatic
+            check (clicked < 0,
+                   "a programmatic tab switch does not fire the click hook");
+            tabs.setCurrentTabIndex (0);
+
+            const auto eventAt = [&switcher] (juce::Point<float> at)
+            {
+                return juce::MouseEvent (
+                    *juce::Desktop::getInstance().getMouseSource (0),
+                    at, juce::ModifierKeys(), 0.5f, 0.0f, 0.0f, 0.0f, 0.0f,
+                    &switcher, &switcher, juce::Time::getCurrentTime(), at,
+                    juce::Time::getCurrentTime(), 1, false);
+            };
+            const juce::Point<float> at (static_cast<float> (switcher.getWidth() / 2),
+                                         switcher.getHeight() * 0.5f);
+            switcher.mouseDown (eventAt (at));
+            switcher.mouseUp (eventAt (at));
+            check (clicked >= 0 && clicked == tabs.getCurrentTabIndex(),
+                   "a click on a pill switched the tabs and reported the index");
+
+            clicked = -1;
+            tabs.setCurrentTabIndex (0);   // programmatic, other direction
+            check (clicked < 0,
+                   "setting the current tab from code still never fires the click hook");
+        }
+
         // The model menu button forwards its tooltip to the visible face.
         {
             ebs::ModelMenuButton button;
