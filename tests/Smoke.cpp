@@ -5358,6 +5358,38 @@ int main()
                 { tour.setBounds (0, 0, 400, 300); tour.paint (g); });
             check (inkPixels (img) > 100, "guided tour paints dim, hole and bubble");
             tour.stop (true);
+
+            // Regression: a full-surface target puts the bubble INSIDE the
+            // hole. The bubble must still own its clicks (a real report:
+            // clicking Next selected the Library row under the bubble), and
+            // its border must be the accent blue rather than the neutral
+            // panel border that vanished over a same-tone sidebar.
+            juce::Component bigTarget;
+            bigTarget.setBounds (0, 0, 400, 300);
+            holder.addAndMakeVisible (bigTarget);
+            tour.setSteps ({ { &bigTarget, "Big",
+                               "A full-surface anchor whose hole contains the bubble." } });
+            tour.start();
+            const auto bubble = tour.bubbleBoundsForTest();
+            check (! bubble.isEmpty() && bubble.getWidth() >= 200,
+                   "guided tour bubble is laid out inside a full-surface hole");
+            check (tour.hitTest (bubble.getCentreX(), bubble.getCentreY()),
+                   "guided tour bubble owns clicks inside the spotlight hole");
+            check (! tour.hitTest (4, 4),
+                   "guided tour still passes clicks through the hole outside the bubble");
+            const auto overlapImg = renderToImage (400, 300, [&] (juce::Graphics& g)
+                { tour.setBounds (0, 0, 400, 300); tour.paint (g); });
+            int blueDominance = -255;
+            for (int y = bubble.getY() - 1; y <= bubble.getY() + 2; ++y)
+                if (y >= 0 && y < overlapImg.getHeight())
+                {
+                    const auto c = overlapImg.getPixelAt (bubble.getCentreX(), y);
+                    blueDominance = juce::jmax (blueDominance,
+                                                (int) c.getBlue() - (int) c.getRed());
+                }
+            check (blueDominance > 40,
+                   "guided tour bubble border is drawn in the accent blue");
+            tour.stop (true);
         }
 
         {

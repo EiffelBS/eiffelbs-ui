@@ -10,12 +10,14 @@
 // from the onStepChanged callback before the step is laid out.
 //
 // Non-blocking by contract: hitTest() returns false inside the spotlight
-// hole, so the highlighted control stays interactive mid-tour; everywhere
-// else the overlay owns the click (the buttons are children and keep
-// theirs). The hole and bubble are recomputed from the target's live
-// bounds on every paint/resize - anchor on the component, never on frozen
-// coordinates - and refreshAnchor() re-lays out after a host-driven tab or
-// fold change.
+// hole (outside the bubble), so the highlighted control stays interactive
+// mid-tour; everywhere else the overlay owns the click. The bubble and its
+// buttons own their own rectangle even when a large hole runs underneath it
+// (a tall target such as a sidebar would otherwise let a click on Next fall
+// through to the row below). The hole and bubble are recomputed from the
+// target's live bounds on every paint/resize - anchor on the component,
+// never on frozen coordinates - and refreshAnchor() re-lays out after a
+// host-driven tab or fold change.
 
 #pragma once
 
@@ -129,6 +131,8 @@ public:
     bool isShowing() const noexcept { return isVisible(); }
     int getCurrentStep() const noexcept { return currentStep; }
     int getNumSteps() const noexcept { return (int) steps.size(); }
+    /** The bubble rectangle in tour-local coordinates (test seam). */
+    juce::Rectangle<int> bubbleBoundsForTest() const noexcept { return bubbleRect; }
 
     /** Navigate programmatically (also used by the buttons). The host
         callback fires first, so a tab switch it performs is already
@@ -156,7 +160,10 @@ public:
 
     bool hitTest (int x, int y) override
     {
-        return ! getHoleRect().contains (x, y);
+        // The bubble owns its whole rectangle, even where a large spotlight
+        // hole lies underneath: without this, a click on Next inside the
+        // hole reached the anchor (a sidebar row) instead of the button.
+        return bubbleRect.contains (x, y) || ! getHoleRect().contains (x, y);
     }
 
     bool keyPressed (const juce::KeyPress& key) override
@@ -316,8 +323,10 @@ private:
 
         g.setColour (ebs::bgPanel());
         g.fillRoundedRectangle (bubbleRect.toFloat(), 8.0f);
-        g.setColour (ebs::panelBorder());
-        g.drawRoundedRectangle (bubbleRect.toFloat().reduced (0.5f), 8.0f, 1.0f);
+        // Accent border: the neutral panel border disappeared when the
+        // bubble sat over a same-tone panel (the Library sidebar).
+        g.setColour (ebs::accent());
+        g.drawRoundedRectangle (bubbleRect.toFloat().reduced (0.5f), 8.0f, 1.5f);
 
         const auto titleFont = ebs::fontPanelTitle();
         const auto bodyFont = ebs::fontBody();

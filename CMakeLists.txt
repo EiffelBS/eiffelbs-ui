@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.32 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.33 LANGUAGES C CXX)
+
+# v0.93.33: GuidedTour's bubble owns its clicks even when a large spotlight
+# hole lies underneath it (a click on Next reached the sidebar row instead of
+# the button), and its border is drawn in the accent blue so it stands out
+# over a same-tone panel such as the Library.
 
 # v0.93.32: primary IconTextButton gets a real 14 px side inset and a 6 px
 # text-metric guard so translated labels are never shaved at the rounded edge.
