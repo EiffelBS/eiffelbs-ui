@@ -2051,7 +2051,8 @@ int main()
             ebs::IconButton::Shape::plus,
             ebs::IconButton::Shape::focus,
             ebs::IconButton::Shape::dice,
-            ebs::IconButton::Shape::edit
+            ebs::IconButton::Shape::edit,
+            ebs::IconButton::Shape::globe
         };
         bool allShapesInk = true;
         for (const auto s : shapes)

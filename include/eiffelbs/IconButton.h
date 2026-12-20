@@ -114,6 +114,10 @@ static const char* const kSvgSave        = R"(<svg viewBox="0 0 24 24" fill="non
 // because `tool` is a wrench (settings) and `draft`-style squares
 // would hang a second meaning on a navigation shape.
 static const char* const kSvgEdit        = R"(<svg viewBox="0 0 24 24" fill="none" stroke="#010101" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>)";
+// Feather "globe" (verbatim): the web / open-in-browser mark. A magnifier
+// already means "search in this app" (Shape::search); the globe says the
+// action leaves for the web instead of filtering a list.
+static const char* const kSvgGlobe       = R"(<svg viewBox="0 0 24 24" fill="none" stroke="#010101" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>)";
 
 // Feather "maximize-2" / "minimize-2" (verbatim): the fullscreen enter /
 // exit pair - four corners pointing out / in. One glyph for both states
@@ -180,7 +184,10 @@ public:
                        // Rename / edit in place (preset rows): the pencil.
                        // Appended at the end so existing shape values
                        // never renumber.
-                       edit };
+                       edit,
+                       // Open in a web browser: the globe (never a magnifier,
+                       // which already reads as in-app search).
+                       globe };
 
     /** JUCE-standard per-instance / theme-level colour hooks. Resolution
      *  order: Component::setColour() override > LookAndFeel::
@@ -757,6 +764,7 @@ private:
             case Shape::trash:       return kSvgTrash;
             case Shape::save:        return kSvgSave;
             case Shape::edit:        return kSvgEdit;
+            case Shape::globe:       return kSvgGlobe;
             case Shape::expand:      return kSvgExpand;
             case Shape::compress:    return kSvgCompress;
             default:              return nullptr;
