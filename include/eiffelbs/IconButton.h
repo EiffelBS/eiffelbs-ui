@@ -118,6 +118,10 @@ static const char* const kSvgEdit        = R"(<svg viewBox="0 0 24 24" fill="non
 // already means "search in this app" (Shape::search); the globe says the
 // action leaves for the web instead of filtering a list.
 static const char* const kSvgGlobe       = R"(<svg viewBox="0 0 24 24" fill="none" stroke="#010101" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>)";
+// Feather "clipboard" (verbatim): paste from the system clipboard.
+// Distinct from copy (two overlapping pages): the clipboard carries the
+// board and its clip, the action a field offers beside its text.
+static const char* const kSvgPaste       = R"(<svg viewBox="0 0 24 24" fill="none" stroke="#010101" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>)";
 
 // Feather "maximize-2" / "minimize-2" (verbatim): the fullscreen enter /
 // exit pair - four corners pointing out / in. One glyph for both states
@@ -187,7 +191,10 @@ public:
                        edit,
                        // Open in a web browser: the globe (never a magnifier,
                        // which already reads as in-app search).
-                       globe };
+                       globe,
+                       // Paste from the system clipboard: the clipboard mark
+                       // (copy is two pages; this is the board and its clip).
+                       paste };
 
     /** JUCE-standard per-instance / theme-level colour hooks. Resolution
      *  order: Component::setColour() override > LookAndFeel::
@@ -765,6 +772,7 @@ private:
             case Shape::save:        return kSvgSave;
             case Shape::edit:        return kSvgEdit;
             case Shape::globe:       return kSvgGlobe;
+            case Shape::paste:       return kSvgPaste;
             case Shape::expand:      return kSvgExpand;
             case Shape::compress:    return kSvgCompress;
             default:              return nullptr;
