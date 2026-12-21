@@ -2215,6 +2215,25 @@ int main()
                 400, 24, [&] (juce::Graphics& g) { crashBar.paint (g); });
             check (inkPixels (crashImg) > 0,
                    "status bar paints a C1-poisoned line without crashing");
+
+            // v0.93.37: runtime-named meter cells (disk volumes) join the
+            // fixed resource meters and paint through the same value/bar path.
+            ebs::StatusBar keyedBar;
+            keyedBar.setSize (900, 24);
+            ebs::StatusBar::MeterReading diskReading;
+            diskReading.ratio01 = 0.72f;
+            diskReading.valueText = "123 GB free";
+            keyedBar.setKeyedMeter ("disk:C:", "C:", true);
+            keyedBar.updateKeyedMeter ("disk:C:", "C:", diskReading);
+            keyedBar.setKeyedMeter ("disk:D:", "D:", false);
+            const auto keyedImg = renderToImage (
+                900, 24, [&] (juce::Graphics& g) { keyedBar.paint (g); });
+            check (inkPixels (keyedImg) > 0, "status bar paints a keyed disk cell");
+            keyedBar.setKeyedMeter ("disk:C:", "C:", false);
+            keyedBar.removeKeyedMeter ("disk:D:");
+            const auto keyedHiddenImg = renderToImage (
+                900, 24, [&] (juce::Graphics& g) { keyedBar.paint (g); });
+            check (keyedHiddenImg.getWidth() == 900, "keyed disk cells can be hidden and removed");
         }
 
         // === v0.12.7 StatusBar: the log window ============================

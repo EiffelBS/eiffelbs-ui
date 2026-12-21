@@ -757,6 +757,8 @@ private:
     juce::Label notice;
 };
 
+#define EBS_STATUS_BAR_KEYED_METERS 1
+
 class StatusBar : public juce::Component,
                   public juce::SettableTooltipClient,
                   private juce::Timer
@@ -866,6 +868,52 @@ public:
             sanitized.valueText = sanitizeForShaping (r.valueText);
             s.meterReadings[(int) id] = sanitized;
             s.repaint();
+        });
+    }
+
+    // --- keyed meter cells (eiffelbs-ui 0.93.37) --------------------------
+    // Runtime-discovered resources (for example disk volumes) cannot use the
+    // fixed MeterId enum: their number and names vary per machine. A keyed
+    // cell joins the same meter zone after the fixed cells, ordered by key,
+    // and follows the same compact/collapse rules. The consumer owns the
+    // labels and persists the chosen keys.
+    /** Register/update the label and visibility of a keyed cell. Keeps any
+        reading already pushed under the same key. */
+    void setKeyedMeter (const juce::String& key, const juce::String& label, bool visible)
+    {
+        hop ([key, label, visible] (StatusBar& s)
+        {
+            auto& cell = s.keyedMeters[key];
+            cell.label = label;
+            cell.visible = visible;
+            s.repaint();
+        });
+    }
+
+    /** Push a sample for a keyed cell (ANY thread, like updateMeter). Creates
+        the cell hidden if setKeyedMeter was not called first. */
+    void updateKeyedMeter (const juce::String& key, const juce::String& label,
+                           const MeterReading& r)
+    {
+        hop ([key, label, r] (StatusBar& s)
+        {
+            auto& cell = s.keyedMeters[key];
+            cell.label = label;
+            auto sanitized = r;
+            sanitized.valueText = sanitizeForShaping (r.valueText);
+            cell.reading = sanitized;
+            s.repaint();
+        });
+    }
+
+    /** Forget a keyed cell (a volume was unmounted). Its persisted key stays
+        with the consumer, so a returning volume can be shown again. */
+    void removeKeyedMeter (const juce::String& key)
+    {
+        hop ([key] (StatusBar& s)
+        {
+            if (s.keyedMeters.erase (key) > 0)
+                s.repaint();
         });
     }
 
@@ -1116,7 +1164,11 @@ public:
         meterZoneBounds = {};
         actionButtonBounds = {};
         const float meterSep = 12.0f;           // divider line + margins
-        int maxMeters = getWidth() >= 700 ? 5 : getWidth() >= 480 ? 2 : 1;
+        // The wide tier admits runtime-named disk cells alongside the five
+        // fixed meters; narrow windows keep the existing collapse policy.
+        int maxMeters = getWidth() >= 1200 ? 8
+                      : getWidth() >= 700 ? 5
+                      : getWidth() >= 480 ? 2 : 1;
         // Percentages flip between 1 and 3 digits ("5 %" / "100 %") -
         // reserve the wide form so the cell does not jitter every tick
         // (user feedback 2026-08-28).
@@ -1131,37 +1183,46 @@ public:
         };
         const auto grid4 = [] (float w)
         { return ((int) std::ceil (w / 4.0f)) * 4.0f; };
+        struct PaintedMeter { juce::String label; MeterReading reading; };
+        std::vector<PaintedMeter> shownMeters;
+        float meterZoneW = 10.0f;               // leading gap
+        auto addShown = [&] (const juce::String& label, const MeterReading& reading)
+        {
+            const float labelW = juce::GlyphArrangement::getStringWidth (
+                g.getCurrentFont(), label);
+            float valueW = 0.0f;
+            if (! metersCompact)
+                valueW = valueWidth (reading.valueText);
+            // Exact 5 px gaps on BOTH sides of the bar (the label box
+            // carries the grid slack so rounding cannot eat the gap -
+            // "GPU-S" used to end up glued).
+            const float cell = grid4 (labelW) + 4.0f + 5.0f + 34.0f + 5.0f
+                               + (metersCompact ? 0.0f : grid4 (valueW) + 4.0f);
+            shownMeters.push_back ({ label, reading });
+            meterZoneW += cell + meterSep;
+        };
         // Pass 1 - which meters, and how wide is each (4 px grid keeps
         // the zone from jittering as the numbers tick).
-        std::vector<int> shownIds;
-        float meterZoneW = 10.0f;               // leading gap
-        for (int mi = 0; mi < 5 && (int) shownIds.size() < maxMeters; ++mi)
+        for (int mi = 0; mi < 5 && (int) shownMeters.size() < maxMeters; ++mi)
         {
             if (! meterVisible[(size_t) mi]) continue;
             const auto label = mi == 0 ? "VRAM"
                              : mi == 1 ? "GPU-S"
                              : mi == 2 ? "GPU"
                              : mi == 3 ? "CPU" : "RAM";
-            float labelW = juce::GlyphArrangement::getStringWidth (
-                g.getCurrentFont(), label);
-            float valueW = 0.0f;
-            if (! metersCompact)
-            {
-                const auto reading = meterReadings.find (mi);
-                const auto value = reading != meterReadings.end()
-                                       ? reading->second.valueText
-                                       : juce::String();
-                valueW = valueWidth (value);
-            }
-            // Exact 5 px gaps on BOTH sides of the bar (the label box
-            // carries the grid slack so rounding cannot eat the gap -
-            // "GPU-S" used to end up glued).
-            const float cell = grid4 (labelW) + 4.0f + 5.0f + 34.0f + 5.0f
-                               + (metersCompact ? 0.0f : grid4 (valueW) + 4.0f);
-            shownIds.push_back (mi);
-            meterZoneW += cell + meterSep;
+            MeterReading reading;
+            const auto it = meterReadings.find (mi);
+            if (it != meterReadings.end())
+                reading = it->second;
+            addShown (label, reading);
         }
-        if (! shownIds.empty())
+        for (const auto& [key, cell] : keyedMeters)
+        {
+            if (! cell.visible) continue;
+            if ((int) shownMeters.size() >= maxMeters) break;
+            addShown (cell.label, cell.reading);
+        }
+        if (! shownMeters.empty())
             meterZoneW -= meterSep;             // no trailing divider
 
         const bool hasAction = (onActionButton != nullptr);
@@ -1186,9 +1247,9 @@ public:
             }
 
             float cx = mx;
-            for (size_t idx = 0; idx < shownIds.size(); ++idx)
+            for (size_t idx = 0; idx < shownMeters.size(); ++idx)
             {
-                const auto mi = shownIds[idx];
+                const auto& meter = shownMeters[idx];
                 if (idx > 0)
                 {
                     // Divider between two meter blocks.
@@ -1197,11 +1258,8 @@ public:
                     g.fillRect (cx + 5.0f, cy - 6.0f, 1.5f, 12.0f);
                     cx += meterSep;
                 }
-                const auto reading = meterReadings.find (mi);
-                const auto label = mi == 0 ? "VRAM"
-                                 : mi == 1 ? "GPU-S"
-                                 : mi == 2 ? "GPU"
-                                 : mi == 3 ? "CPU" : "RAM";
+                const auto& label = meter.label;
+                const auto& reading = meter.reading;
                 // Re-measure for the draw pass (pass 1 sized the zone).
                 const float labelW = juce::GlyphArrangement::getStringWidth (
                     g.getCurrentFont(), label);
@@ -1213,8 +1271,7 @@ public:
                             juce::Justification::centredRight, true);
                 cx += grid4 (labelW) + 4.0f + 5.0f;
                 // Status fill: green -> amber (>75 %) -> red (>90 %).
-                const float ratio = reading != meterReadings.end()
-                                        ? reading->second.ratio01 : -1.0f;
+                const float ratio = reading.ratio01;
                 juce::Colour fill { 0xff4d9e5f };      // green
                 if (ratio > 0.90f)      fill = juce::Colour (0xffb5433c);
                 else if (ratio > 0.75f) fill = juce::Colour (0xffd19b3c);
@@ -1232,14 +1289,11 @@ public:
                 if (! metersCompact)
                 {
                     cx += 5.0f;
-                    const auto value = reading != meterReadings.end()
-                                           ? reading->second.valueText
-                                           : juce::String();
-                    const float valueW = valueWidth (value);
+                    const float valueW = valueWidth (reading.valueText);
                     // Value LEFT-ALIGNED at its box's left edge: exactly
                     // 5 px after the bar.
                     g.setColour (resolved (textColourId, textDim()));
-                    g.drawText (value, (int) cx, 0, (int) grid4 (valueW) + 4,
+                    g.drawText (reading.valueText, (int) cx, 0, (int) grid4 (valueW) + 4,
                                 getHeight(), juce::Justification::centredLeft,
                                 true);
                     cx += grid4 (valueW) + 4.0f;
@@ -1674,6 +1728,9 @@ private:
     // visible set. Priority/collapse order follows the MeterId order.
     std::array<bool, 5> meterVisible { true, false, false, false, false };
     std::map<int, MeterReading> meterReadings;
+    struct KeyedMeter { juce::String label; bool visible = false; MeterReading reading; };
+    // Runtime-named cells (disk volumes), ordered by key after the fixed ids.
+    std::map<juce::String, KeyedMeter> keyedMeters;
     bool metersCompact = false;              // label + bar, no value text
     juce::Rectangle<float> meterZoneBounds;  // click target (paint)
 };

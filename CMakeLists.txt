@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.36 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.37 LANGUAGES C CXX)
+
+# v0.93.37: StatusBar keyed meter cells (runtime-named resources such as disk
+# volumes join the fixed VRAM/GPU/CPU/RAM meters; additive API).
 
 # v0.93.33: GuidedTour's bubble owns its clicks even when a large spotlight
 # hole lies underneath it (a click on Next reached the sidebar row instead of
