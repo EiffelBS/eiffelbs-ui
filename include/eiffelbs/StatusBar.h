@@ -841,6 +841,9 @@ public:
     {
         float ratio01 = -1.0f;   // 0..1 fills the bar; < 0 = no fill
         juce::String valueText;  // e.g. "3.4/8.0 GB" or "12 %"
+        /** Optional detailed hover text (for example a disk's free/of/used
+            breakdown). Empty falls back to "label: valueText". */
+        juce::String tooltip;
     };
 
     /** Show/hide one meter (ANY thread). Default set: VRAM only. The
@@ -866,6 +869,7 @@ public:
             // byte from a misdecoded probe string crashed paint).
             auto sanitized = r;
             sanitized.valueText = sanitizeForShaping (r.valueText);
+            sanitized.tooltip = sanitizeForShaping (r.tooltip);
             s.meterReadings[(int) id] = sanitized;
             s.repaint();
         });
@@ -884,7 +888,7 @@ public:
         hop ([key, label, visible] (StatusBar& s)
         {
             auto& cell = s.keyedMeters[key];
-            cell.label = label;
+            cell.label = sanitizeForShaping (label);
             cell.visible = visible;
             s.repaint();
         });
@@ -898,9 +902,10 @@ public:
         hop ([key, label, r] (StatusBar& s)
         {
             auto& cell = s.keyedMeters[key];
-            cell.label = label;
+            cell.label = sanitizeForShaping (label);
             auto sanitized = r;
             sanitized.valueText = sanitizeForShaping (r.valueText);
+            sanitized.tooltip = sanitizeForShaping (r.tooltip);
             cell.reading = sanitized;
             s.repaint();
         });
@@ -1162,6 +1167,7 @@ public:
         // compact view drops the value text entirely. Drawn BEFORE the
         // log line so the text shrinks.
         meterZoneBounds = {};
+        meterHoverCells.clear();
         actionButtonBounds = {};
         const float meterSep = 12.0f;           // divider line + margins
         // The wide tier admits runtime-named disk cells alongside the five
@@ -1258,6 +1264,7 @@ public:
                     g.fillRect (cx + 5.0f, cy - 6.0f, 1.5f, 12.0f);
                     cx += meterSep;
                 }
+                const float cellStartX = cx;
                 const auto& label = meter.label;
                 const auto& reading = meter.reading;
                 // Re-measure for the draw pass (pass 1 sized the zone).
@@ -1298,6 +1305,12 @@ public:
                                 true);
                     cx += grid4 (valueW) + 4.0f;
                 }
+                const auto tip = reading.tooltip.isNotEmpty()
+                    ? reading.tooltip
+                    : label + (reading.valueText.isNotEmpty()
+                                   ? ": " + reading.valueText : juce::String());
+                meterHoverCells.push_back (
+                    { { cellStartX, 0.0f, cx - cellStartX, (float) getHeight() }, tip });
             }
         }
         else if (hasAction)
@@ -1372,9 +1385,24 @@ public:
     {
         if (onActionButton != nullptr && actionButtonBounds.contains (e.position)
             && actionButtonTooltip.isNotEmpty())
+        {
             setTooltip (actionButtonTooltip);
-        else
-            setTooltip ("Click to open the full log");
+            return;
+        }
+        if (meterZoneBounds.contains (e.position))
+        {
+            for (const auto& cell : meterHoverCells)
+                if (cell.bounds.contains (e.position))
+                {
+                    setTooltip (cell.tooltip);
+                    return;
+                }
+            // A gap or divider in the meter zone must not fall back to the
+            // log-line hint: that hint is wrong there.
+            setTooltip ({});
+            return;
+        }
+        setTooltip ("Click to open the full log");
     }
 
     void mouseExit (const juce::MouseEvent&) override
@@ -1731,6 +1759,8 @@ private:
     struct KeyedMeter { juce::String label; bool visible = false; MeterReading reading; };
     // Runtime-named cells (disk volumes), ordered by key after the fixed ids.
     std::map<juce::String, KeyedMeter> keyedMeters;
+    struct MeterHoverCell { juce::Rectangle<float> bounds; juce::String tooltip; };
+    std::vector<MeterHoverCell> meterHoverCells; // rebuilt by paint
     bool metersCompact = false;              // label + bar, no value text
     juce::Rectangle<float> meterZoneBounds;  // click target (paint)
 };

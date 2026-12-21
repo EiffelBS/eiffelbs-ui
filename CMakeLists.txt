@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.37 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.38 LANGUAGES C CXX)
 
+# v0.93.38: StatusBar meter cells can carry a detailed hover tooltip (the
+# fallback is label:value); hovering a meter no longer shows the log-line hint.
 # v0.93.37: StatusBar keyed meter cells (runtime-named resources such as disk
 # volumes join the fixed VRAM/GPU/CPU/RAM meters; additive API).
 

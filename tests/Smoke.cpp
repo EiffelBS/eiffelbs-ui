@@ -2222,13 +2222,29 @@ int main()
             keyedBar.setSize (900, 24);
             ebs::StatusBar::MeterReading diskReading;
             diskReading.ratio01 = 0.72f;
-            diskReading.valueText = "123 GB free";
+            diskReading.valueText = "123 GB";
+            diskReading.tooltip = "C: - 123 GB free of 476 GB (74% used)";
             keyedBar.setKeyedMeter ("disk:C:", "C:", true);
             keyedBar.updateKeyedMeter ("disk:C:", "C:", diskReading);
             keyedBar.setKeyedMeter ("disk:D:", "D:", false);
             const auto keyedImg = renderToImage (
                 900, 24, [&] (juce::Graphics& g) { keyedBar.paint (g); });
             check (inkPixels (keyedImg) > 0, "status bar paints a keyed disk cell");
+            const auto meterMouse = [&keyedBar] (float x)
+            {
+                const juce::Point<float> at (x, 12.0f);
+                return juce::MouseEvent (
+                    *juce::Desktop::getInstance().getMouseSource (0),
+                    at, juce::ModifierKeys(), 0.5f, 0.0f, 0.0f, 0.0f, 0.0f,
+                    &keyedBar, &keyedBar, juce::Time::getCurrentTime(), at,
+                    juce::Time::getCurrentTime(), 1, false);
+            };
+            keyedBar.mouseMove (meterMouse (870.0f));
+            check (keyedBar.getTooltip() == diskReading.tooltip,
+                   "hovering a disk cell shows its detailed tooltip, not the log hint");
+            keyedBar.mouseMove (meterMouse (5.0f));
+            check (keyedBar.getTooltip() == "Click to open the full log",
+                   "the log hint returns outside the meter zone");
             keyedBar.setKeyedMeter ("disk:C:", "C:", false);
             keyedBar.removeKeyedMeter ("disk:D:");
             const auto keyedHiddenImg = renderToImage (
