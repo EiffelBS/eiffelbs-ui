@@ -194,7 +194,12 @@ public:
                        globe,
                        // Paste from the system clipboard: the clipboard mark
                        // (copy is two pages; this is the board and its clip).
-                       paste };
+                       paste,
+                       // Insert / add below: the Enter-key mark - a line,
+                       // a right-angle turn downwards and a triangular
+                       // arrowhead. Distinct from chevronDown, which opens
+                       // a larger list or reveals more content.
+                       enter };
 
     /** JUCE-standard per-instance / theme-level colour hooks. Resolution
      *  order: Component::setColour() override > LookAndFeel::
@@ -590,6 +595,27 @@ public:
             const float y0  = box.getCentreY() - h * 0.5f;
             p.addRoundedRectangle (x0, y0, bar, h, r);
             p.addRoundedRectangle (x0 + bar + gap, y0, bar, h, r);
+        }
+        else if (s == Shape::enter)
+        {
+            // Enter-key mark: a stroke from the left, a right-angle turn
+            // downwards and a filled triangular arrowhead. The tip says
+            // "insert below" without borrowing the disclosure chevron.
+            const float left = box.getX() + iconSide * 0.10f;
+            const float right = box.getX() + iconSide * 0.72f;
+            const float top = box.getY() + iconSide * 0.22f;
+            const float base = box.getY() + iconSide * 0.56f;
+            const float tip = box.getY() + iconSide * 0.86f;
+            juce::Path bend;
+            bend.startNewSubPath (left, top);
+            bend.lineTo (right, top);
+            bend.lineTo (right, base);
+            juce::PathStrokeType (juce::jmax (1.4f, iconSide * 0.16f))
+                .createStrokedPath (p, bend);
+            const float half = iconSide * 0.23f;
+            p.addTriangle (right - half, base - iconSide * 0.02f,
+                           right + half, base - iconSide * 0.02f,
+                           right, tip);
         }
         else if (s == Shape::focus)
         {
