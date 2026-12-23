@@ -199,7 +199,12 @@ public:
                        // a right-angle turn downwards and a triangular
                        // arrowhead. Distinct from chevronDown, which opens
                        // a larger list or reveals more content.
-                       enter };
+                       enter,
+                       // The filled standard pencil: edit-in-place actions
+                       // (rename a preset, edit a text field) at small
+                       // sizes, where the feather Error 0x80070006: Descripteur non valide outline thins out.
+                       // Appended at the end like the others above.
+                       pencil };
 
     /** JUCE-standard per-instance / theme-level colour hooks. Resolution
      *  order: Component::setColour() override > LookAndFeel::
@@ -509,6 +514,23 @@ public:
                        juce::AffineTransform::translation (-12.0f, -12.0f)
                            .scaled (scale)
                            .translated (box.getCentreX(), box.getCentreY()));
+        }
+        else if (s == Shape::pencil)
+        {
+            // The filled standard pencil, authored in the 24-box like the
+            // PencilButton hosts drew by hand: a rounded body and a
+            // triangular tip, turned 45 degrees. Procedural and FILLED
+            // (not stroked svg) so it stays legible at 10-16 px where the
+            // feather `edit` outline thins to nothing.
+            juce::Path pencil;
+            pencil.addRoundedRectangle (9.0f, 3.5f, 6.0f, 13.5f, 1.0f);
+            pencil.addTriangle (9.0f, 17.0f, 12.0f, 21.5f, 15.0f, 17.0f);
+            const auto transform = juce::AffineTransform::rotation (
+                juce::MathConstants<float>::pi * 0.25f, 12.0f, 12.0f)
+                .scaled (box.getWidth() / 24.0f)
+                .translated (box.getX(), box.getY());
+            pencil.applyTransform (transform);
+            p.addPath (pencil);
         }
         else if (s == Shape::folder)
         {

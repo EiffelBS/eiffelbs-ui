@@ -1,7 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.41 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.42 LANGUAGES C CXX)
 
+# v0.93.42: IconButton gains Shape::pencil, the FILLED standard pencil for
+# edit-in-place actions at small sizes (procedural, appended at the enum
+# end). The PencilButton component added in v0.93.41 is withdrawn the same
+# day: a glyph is a shape, not a button - hosts use IconButton/IconTextButton
+# with Shape::pencil instead.
 # v0.93.41: PencilButton - the filled standard pencil edit button (labelled
 # or icon-only 26 px), for hosts whose "edit in place" action reads better
 # filled than as the feather edit outline at small sizes. Additive.

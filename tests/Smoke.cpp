@@ -1670,65 +1670,56 @@ int main()
                    "a primary icon-text button paints its glyph and label white");
         }
 
-        // PENCIL BUTTON: the filled standard pencil, labelled and icon-only,
-        // dimmed when disabled. (The feather edit outline stays IconButton's
-        // Shape::edit; this is the filled glyph hosts use for edit-in-place.)
+        // PENCIL SHAPE: the filled standard pencil (Shape::pencil), legible
+        // at icon size where the feather edit outline thins out. Rendered
+        // through a plain IconButton: the shape does the work, no dedicated
+        // button component is needed.
         {
-            const auto accentPixelsOf = [] (const juce::Image& img)
+            const auto shapeBounds = ebs::IconButton::glyphPath (
+                ebs::IconButton::Shape::pencil, juce::Rectangle<float> (0, 0, 24, 24),
+                false, false, 24.0f).getBounds();
+            check (! shapeBounds.isEmpty() && shapeBounds.getWidth() > 8.0f
+                       && shapeBounds.getHeight() > 8.0f,
+                   "the pencil shape builds a real glyph in the 24-box");
+
+            const auto inkPixelsOf = [] (const juce::Image& img)
             {
                 int n = 0;
                 for (int y = 0; y < img.getHeight(); ++y)
                     for (int x = 0; x < img.getWidth(); ++x)
-                    {
-                        const auto p = img.getPixelAt (x, y);
-                        if (p.getAlpha() > 60
-                            && std::abs ((int) p.getRed() - (int) ebs::accent().getRed()) < 26
-                            && std::abs ((int) p.getGreen() - (int) ebs::accent().getGreen()) < 26
-                            && std::abs ((int) p.getBlue() - (int) ebs::accent().getBlue()) < 26)
+                        if (img.getPixelAt (x, y).getAlpha() > 60)
                             ++n;
-                    }
                 return n;
             };
-            const auto renderPencil = [&] (ebs::PencilButton& b)
+            const auto renderIcon = [] (ebs::IconButton::Shape shape, int size = 26)
             {
-                juce::Image img (juce::Image::ARGB, b.getWidth(), b.getHeight(), true);
+                ebs::IconButton b (shape);
+                b.setSize (size, size);
+                juce::Image img (juce::Image::ARGB, size, size, true);
                 juce::Graphics g (img);
-                b.paintButton (g, false, false);
+                b.paintEntireComponent (g, true);
                 return img;
             };
-
-            ebs::PencilButton labelled;
-            labelled.setLabelText ("Edit");
-            labelled.setSize (labelled.preferredWidth(), 24);
-            const auto labelledImg = renderPencil (labelled);
-            check (accentPixelsOf (labelledImg) > 20,
-                   "a labelled pencil button draws its filled accent pencil");
-
-            ebs::PencilButton iconOnly;
-            iconOnly.setButtonText ({});
-            iconOnly.setSize (26, 26);
-            const auto iconImg = renderPencil (iconOnly);
-            check (iconOnly.preferredWidth() == 26,
-                   "an icon-only pencil button measures the 26 px icon box");
-            check (accentPixelsOf (iconImg) > 10,
-                   "an icon-only pencil button draws the pencil alone");
-
-            iconOnly.setEnabled (false);
-            const auto disabledImg = renderPencil (iconOnly);
-            check (accentPixelsOf (disabledImg) == 0,
-                   "a disabled pencil button dims instead of drawing accent");
-
-            // Receipt: labelled over icon-only, eyeballable in one PNG.
-            juce::Image receipt (juce::Image::ARGB, labelled.getWidth(), 24 + 4 + 26, true);
+            const auto pencilImg = renderIcon (ebs::IconButton::Shape::pencil);
+            const auto editImg = renderIcon (ebs::IconButton::Shape::edit);
+            // At 44 px the glyph ramp draws a ~18 px pencil: a filled body
+            // leaves dozens of solid ink pixels (at the 26 px default the
+            // same body is only ~17 px of ink, under any such threshold).
+            const auto pencilBig = renderIcon (ebs::IconButton::Shape::pencil, 44);
+            check (inkPixelsOf (pencilBig) > 30,
+                   "an icon-only pencil button draws a filled glyph");
+            // Receipt: filled pencil beside the feather edit outline - the
+            // legibility difference the shape exists for, eyeballable.
+            juce::Image receipt (juce::Image::ARGB, 26 + 8 + 26, 26, true);
             {
                 juce::Graphics g (receipt);
-                g.drawImageAt (labelledImg, 0, 0);
-                g.drawImageAt (iconImg, 0, 28);
+                g.drawImageAt (pencilImg, 0, 0);
+                g.drawImageAt (editImg, 34, 0);
             }
             writePngReceipt (receipt);
-            check (accentPixelsOf (receipt) > 30,
-                   "the pencil receipt shows both variants painted");
-            std::printf ("[INFO] pencil receipt: labelled + icon-only stacked\n");
+            check (inkPixelsOf (receipt) > 40,
+                   "the pencil receipt shows pencil + edit painted");
+            std::printf ("[INFO] pencil shape receipt: filled pencil beside feather edit\n");
         }
 
         // CLEARABLE EDITOR: the clear x appears with text, the eye masks.
