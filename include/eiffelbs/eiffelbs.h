@@ -32,6 +32,7 @@
 #include "eiffelbs/PillTabBar.h"
 #include "eiffelbs/PillPainter.h"
 #include "eiffelbs/PillButton.h"
+#include "eiffelbs/PencilButton.h"
 #include "eiffelbs/MenuChevronButton.h"
 #include "eiffelbs/SplitMenuButton.h"
 #include "eiffelbs/SearchableModelPicker.h"

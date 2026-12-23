@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.40 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.41 LANGUAGES C CXX)
 
+# v0.93.41: PencilButton - the filled standard pencil edit button (labelled
+# or icon-only 26 px), for hosts whose "edit in place" action reads better
+# filled than as the feather edit outline at small sizes. Additive.
 # v0.93.40: the enter-key glyph's arrowhead is enlarged for the classic
 # 10 px IconButton so the downward triangle stays legible.
 # v0.93.39: IconButton enter-key shape for insert/add-below actions (line,
