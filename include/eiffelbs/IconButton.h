@@ -601,18 +601,18 @@ public:
             // Enter-key mark: a stroke from the left, a right-angle turn
             // downwards and a filled triangular arrowhead. The tip says
             // "insert below" without borrowing the disclosure chevron.
-            const float left = box.getX() + iconSide * 0.10f;
-            const float right = box.getX() + iconSide * 0.72f;
-            const float top = box.getY() + iconSide * 0.22f;
-            const float base = box.getY() + iconSide * 0.56f;
-            const float tip = box.getY() + iconSide * 0.86f;
+            const float left = box.getX() + iconSide * 0.08f;
+            const float right = box.getX() + iconSide * 0.67f;
+            const float top = box.getY() + iconSide * 0.20f;
+            const float base = box.getY() + iconSide * 0.48f;
+            const float tip = box.getY() + iconSide * 0.90f;
             juce::Path bend;
             bend.startNewSubPath (left, top);
             bend.lineTo (right, top);
             bend.lineTo (right, base);
-            juce::PathStrokeType (juce::jmax (1.4f, iconSide * 0.16f))
+            juce::PathStrokeType (juce::jmax (1.4f, iconSide * 0.14f))
                 .createStrokedPath (p, bend);
-            const float half = iconSide * 0.23f;
+            const float half = iconSide * 0.31f;
             p.addTriangle (right - half, base - iconSide * 0.02f,
                            right + half, base - iconSide * 0.02f,
                            right, tip);

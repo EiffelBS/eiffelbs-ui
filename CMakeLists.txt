@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.39 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.40 LANGUAGES C CXX)
 
+# v0.93.40: the enter-key glyph's arrowhead is enlarged for the classic
+# 10 px IconButton so the downward triangle stays legible.
 # v0.93.39: IconButton enter-key shape for insert/add-below actions (line,
 # right-angle downward turn, triangular arrowhead); additive enum value.
 # v0.93.38: StatusBar meter cells can carry a detailed hover tooltip (the
