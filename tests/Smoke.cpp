@@ -5100,6 +5100,58 @@ int main()
             wavFile.deleteFile();
         }
 
+        {
+            // Marker overlay (attack marks & friends): a dense mark list at
+            // full view-out must aggregate to at most one column per pixel,
+            // navigation must step mark to mark, and a new source must not
+            // inherit the previous file's marks.
+            const auto wavFile = juce::File::createTempFile (".wav");
+            wavFile.deleteFile();
+            bool wroteWav = false;
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> writer (
+                    wav.createWriterFor (new juce::FileOutputStream (wavFile),
+                                         44100.0, 1, 16, {}, 0));
+                if (writer != nullptr)
+                {
+                    juce::AudioBuffer<float> buf (1, 88200);
+                    auto* samples = buf.getWritePointer (0);
+                    std::fill (samples, samples + 88200, 0.4f);
+                    wroteWav = writer->writeFromAudioSampleBuffer (buf, 0, 88200);
+                }
+            }
+            check (wroteWav, "smoke writes its wav for the waveform marker check");
+
+            PaintableWaveform w;
+            w.setSize (400, 40);
+            w.setSource (wavFile);
+            for (int i = 0; i < 200
+                 && w.readyState() != ebs::Waveform::ReadyState::Ready; ++i)
+            {
+                juce::Timer::callPendingTimersSynchronously();
+                juce::Thread::sleep (10);
+            }
+            std::vector<std::pair<double, float>> dense;
+            for (int i = 0; i < 2000; ++i)
+                dense.push_back ({ (double) i * 0.001, 0.8f });
+            w.setMarkers (dense);
+            check (w.hasMarkers(), "the waveform holds the marks it was given");
+            (void) renderOnClear (400, 40, [&] (juce::Graphics& g) { w.paint (g); });
+            const int columns = w.markerColumnsForTest();
+            std::printf ("[INFO] waveform marker columns for 2000 marks: %d\n", columns);
+            check (columns > 0 && columns <= w.getWidth(),
+                    "dense marks aggregate to one column per pixel at view-out");
+            check (std::abs (w.nextMarkerTime (0.5) - 0.506) < 1.0e-9
+                   && std::abs (w.previousMarkerTime (0.5) - 0.494) < 1.0e-9,
+                   "marker navigation steps to the neighbouring mark");
+            w.setMarkersVisible (false);
+            check (! w.areMarkersVisible(), "the marker layer toggles off");
+            w.setSource (juce::File());
+            check (! w.hasMarkers(), "a new source clears the previous file's marks");
+            wavFile.deleteFile();
+        }
+
         // v0.84.8 LyricRoll: a reusable note + syllable roll. The mapping is
         // the contract a host uses to place popovers, so it is checked on the
         // VALUES, and both views must actually paint the same notes.

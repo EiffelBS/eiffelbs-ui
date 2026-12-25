@@ -40,6 +40,17 @@
 //   onSelectionChanged fires when the drag ENDS, not on every pixel - a host
 //   that needs the live value polls selectionStart()/selectionEnd().
 //
+// MARKERS
+//   Optional thin vertical lines at given times, each with a strength in
+//   0..1 that drives its opacity. This is the shared overlay layer for
+//   points a host computed OFF the widget - attack/transient marks are the
+//   first consumer, a beat grid can reuse the same layer with its own
+//   colour. Marks are aggregated per pixel column while painting (the
+//   strongest mark of a column wins), so a dense file at full view-out
+//   paints one line per pixel instead of thousands of overlapping ones.
+//   Marks belong to the current source: setSource() clears them, so a host
+//   can never show the previous file's attacks on the new file.
+//
 // The thumbnail cache is OWNED by the component by default. A host showing
 // many rows (a take list) may inject one cache with setCache so the rows share
 // a bounded slot pool instead of each keeping its own.
@@ -57,7 +68,11 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <algorithm>
+#include <cmath>
 #include <functional>
+#include <utility>
+#include <vector>
 
 #include "eiffelbs/Theme.h"
 #include "eiffelbs/Fonts.h"
@@ -146,6 +161,7 @@ namespace ebs
             selection = {};
             visibleStartSec = 0.0;
             visibleEndSec = 0.0;
+            markers.clear();
             envelopeDirty = true;
             ready = file.existsAsFile() ? ReadyState::Loading : ReadyState::Empty;
             if (file.existsAsFile())
@@ -460,6 +476,82 @@ namespace ebs
             return selection ? selection->second : 0.0;
         }
 
+        // === Markers ======================================================
+        /** Replace the overlay marks: (time in seconds, strength 0..1)
+            pairs, in any order. Times are FILE seconds, like the
+            selection; the current zoom/view range only affects where they
+            paint. Strength drives opacity (0.35..1.0) so a strong attack
+            reads stronger than a borderline one without a second colour. */
+        void setMarkers (std::vector<std::pair<double, float>> marks)
+        {
+            markers.clear();
+            markers.reserve (marks.size());
+            for (auto& mark : marks)
+            {
+                if (! std::isfinite (mark.first) || mark.first < 0.0)
+                    continue;
+                mark.second = juce::jlimit (0.0f, 1.0f, mark.second);
+                markers.push_back (mark);
+            }
+            std::sort (markers.begin(), markers.end(),
+                       [] (const auto& a, const auto& b) { return a.first < b.first; });
+            repaint();
+        }
+
+        void clearMarkers()
+        {
+            if (markers.empty())
+                return;
+            markers.clear();
+            repaint();
+        }
+
+        bool hasMarkers() const noexcept { return ! markers.empty(); }
+
+        /** Colour of every mark line. Distinct from the playhead green and
+            the selection accent on purpose: an attack layer and a beat
+            layer must never be confusable at a glance. */
+        void setMarkerColour (juce::Colour c)
+        {
+            if (markerColour == c)
+                return;
+            markerColour = c;
+            repaint();
+        }
+
+        void setMarkersVisible (bool shouldShow) noexcept
+        {
+            if (markersVisible == shouldShow)
+                return;
+            markersVisible = shouldShow;
+            repaint();
+        }
+
+        bool areMarkersVisible() const noexcept { return markersVisible; }
+
+        /** First mark strictly after `seconds` (a small dead zone around
+            the given time, so sitting ON a mark advances). -1 = none. */
+        double nextMarkerTime (double seconds) const noexcept
+        {
+            for (const auto& mark : markers)
+                if (mark.first > seconds + 0.005)
+                    return mark.first;
+            return -1.0;
+        }
+
+        /** Last mark strictly before `seconds`. -1 = none. */
+        double previousMarkerTime (double seconds) const noexcept
+        {
+            double found = -1.0;
+            for (const auto& mark : markers)
+            {
+                if (mark.first >= seconds - 0.005)
+                    break;
+                found = mark.first;
+            }
+            return found;
+        }
+
         // === Cache ==========================================================
 
         // The cache is a CONSTRUCTOR argument, not a setter: see the ctor.
@@ -494,6 +586,9 @@ namespace ebs
             drifted away from the pointer. */
         void setDragXForTest (float x) noexcept { dragStartX = x; }
         float dragXForTest() const noexcept { return dragStartX; }
+        /** Pixel columns the last paint drew marks into (aggregation proof:
+            a dense mark list at full view-out must collapse to <= width). */
+        int markerColumnsForTest() const noexcept { return lastMarkerColumns; }
 
     private:
         static constexpr int kThumbnailSamples = 512;
@@ -644,6 +739,12 @@ namespace ebs
                                             kThumbnailGain * baseGain);
                     g.restoreState();
                 }
+
+                // The marks layer sits over the trace but UNDER the played
+                // span and playhead below, so the transport still reads on
+                // top of a dense attack field.
+                if (markersVisible && ! markers.empty())
+                    paintMarkers (g, area, viewFirst, viewLast);
 
                 if (state != PlayheadState::Stopped && playhead >= 0.0)
                 {
@@ -801,6 +902,45 @@ namespace ebs
             const double pad = juce::jlimit (0.05, 2.0, span * 0.15);
             setViewRange (juce::jmax (0.0, selection->first - pad),
                           juce::jmin (total, selection->second + pad));
+        }
+
+        /** Draw the marks aggregated per pixel column: at a zoomed-out
+            view several marks share a column and only the strongest
+            paints, which is exactly the "one tick per pixel" behaviour a
+            dense transient field needs. */
+        void paintMarkers (juce::Graphics& g, const juce::Rectangle<int>& area,
+                           double viewFirst, double viewLast)
+        {
+            lastMarkerColumns = 0;
+            int columnX = 0;
+            float columnStrength = 0.0f;
+            bool haveColumn = false;
+            auto flush = [&]()
+            {
+                if (! haveColumn)
+                    return;
+                const float alpha = 0.35f + 0.65f * columnStrength;
+                g.setColour (markerColour.withAlpha (alpha));
+                g.fillRect (columnX, area.getY(), 1, area.getHeight());
+                ++lastMarkerColumns;
+                haveColumn = false;
+            };
+            for (const auto& mark : markers)
+            {
+                if (mark.first < viewFirst || mark.first > viewLast)
+                    continue;
+                const int x = secondsToX (mark.first);
+                if (haveColumn && x == columnX)
+                {
+                    columnStrength = juce::jmax (columnStrength, mark.second);
+                    continue;
+                }
+                flush();
+                columnX = x;
+                columnStrength = mark.second;
+                haveColumn = true;
+            }
+            flush();
         }
 
         void drawEnvelopeTrace (juce::Graphics& g, juce::Rectangle<int> area,
@@ -1129,6 +1269,13 @@ namespace ebs
         std::optional<std::pair<double, double>> createPrevious;
         bool selectionCreationEnabled = false;
         bool hovered = false;
+        /** Overlay marks (time, strength), sorted by time - see setMarkers. */
+        std::vector<std::pair<double, float>> markers;
+        /** Amber by default: neither the accent nor the played green, and
+            the colour a beat layer would not choose. */
+        juce::Colour markerColour { juce::Colour::fromRGB (255, 176, 66) };
+        bool markersVisible = true;
+        mutable int lastMarkerColumns = 0;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Waveform)
     };
