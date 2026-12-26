@@ -30,6 +30,12 @@ public:
         right side of the host (collapse pushes right); Left mirrors it. */
     enum class Edge { Right, Left };
 
+    /** Glyph on the collapse rail. `chevron` is the default for every host;
+        `info` draws a circled "i" for inspector panels toggled by an info
+        affordance (as in DAW track inspectors). Additive: existing hosts keep
+        the chevron without any change. */
+    enum class ToggleGlyph { chevron, info };
+
     static constexpr int railWidth() noexcept { return 18; }
 
     explicit Sidebar (Edge edge = Edge::Right)
@@ -131,6 +137,19 @@ public:
         setSidebarWidth (bodyWidth, false);
     }
 
+    /** Switch the collapse rail between the default chevron and a circled
+        "i" info glyph. Affects paint only; hit zones and callbacks are
+        identical. */
+    void setToggleGlyph (ToggleGlyph g)
+    {
+        if (glyph == g)
+            return;
+        glyph = g;
+        handle.repaint();
+    }
+
+    ToggleGlyph getToggleGlyph() const noexcept { return glyph; }
+
     /** Total outer width the host should reserve (body + rail), or just
         the rail when collapsed. The host calls this in resized(). */
     int outerWidth() const noexcept
@@ -219,14 +238,25 @@ private:
             g.setColour (active ? ebs::accent() : ebs::textDim());
             const auto cx = b.getCentreX();
             const auto cy = b.getCentreY();
-            juce::Path chev;
-            chev.addTriangle (cx - 3.0f, cy - 5.0f,
-                              cx + 3.0f, cy,
-                              cx - 3.0f, cy + 5.0f);   // ">" glyph
-            if (collapsedState)
-                chev.applyTransform (juce::AffineTransform::rotation (
-                    juce::MathConstants<float>::pi, cx, cy));
-            g.fillPath (chev);
+            if (owner != nullptr && owner->glyph == ToggleGlyph::info)
+            {
+                // Circled "i": the same rail gesture, a clearer affordance
+                // for an inspector panel than a directional chevron.
+                g.drawEllipse (cx - 5.5f, cy - 5.5f, 11.0f, 11.0f, 1.3f);
+                g.fillEllipse (cx - 0.85f, cy - 3.1f, 1.7f, 1.7f);
+                g.fillRect (cx - 0.7f, cy - 0.7f, 1.4f, 4.2f);
+            }
+            else
+            {
+                juce::Path chev;
+                chev.addTriangle (cx - 3.0f, cy - 5.0f,
+                                  cx + 3.0f, cy,
+                                  cx - 3.0f, cy + 5.0f);   // ">" glyph
+                if (collapsedState)
+                    chev.applyTransform (juce::AffineTransform::rotation (
+                        juce::MathConstants<float>::pi, cx, cy));
+                g.fillPath (chev);
+            }
         }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -334,6 +364,7 @@ private:
     }
 
     Edge side = Edge::Right;
+    ToggleGlyph glyph = ToggleGlyph::chevron;
     Handle handle;
     juce::Component* content = nullptr;   // host-owned, never deleted here
     bool collapsed = false;

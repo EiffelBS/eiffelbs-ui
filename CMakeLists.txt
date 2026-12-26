@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.46 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.47 LANGUAGES C CXX)
+
+# v0.93.47: ebs::Sidebar::ToggleGlyph (chevron default / info circled "i")
+# for inspector rails toggled by an info affordance. Additive, no behaviour
+# change for existing hosts.
 
 # v0.93.42: IconButton gains Shape::pencil, the FILLED standard pencil for
 # edit-in-place actions at small sizes (procedural, appended at the enum

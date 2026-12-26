@@ -3103,6 +3103,20 @@ int main()
         const auto sideImg = renderToImage (318, 400, [&] (juce::Graphics& g)
             { side.paintEntireComponent (g, false); });
         check (inkPixels (sideImg) > 200, "sidebar paints rail chevron");
+        side.setToggleGlyph (ebs::Sidebar::ToggleGlyph::info);
+        const auto infoImg = renderToImage (318, 400, [&] (juce::Graphics& g)
+            { side.paintEntireComponent (g, false); });
+        int glyphDiff = 0;
+        for (int y = 0; y < 400; ++y)
+            for (int x = 0; x < ebs::Sidebar::railWidth(); ++x)
+                if (infoImg.getPixelAt (x, y) != sideImg.getPixelAt (x, y))
+                    ++glyphDiff;
+        check (inkPixels (infoImg) > 200 && glyphDiff > 20,
+               "sidebar info glyph renders a distinct inspector rail");
+        std::printf ("[INFO] sidebar info glyph diff=%d ink=%d/%d\n",
+                     glyphDiff, inkPixels (infoImg), inkPixels (sideImg));
+        writePngReceipt (infoImg);
+        side.setToggleGlyph (ebs::Sidebar::ToggleGlyph::chevron);
         int widthCb = -1;
         side.onWidthChanged = [&] (int w) { widthCb = w; };
         side.setSidebarWidth (90);   // below min -> clamped
