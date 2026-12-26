@@ -3034,6 +3034,53 @@ int main()
                    "look-and-feel ships visible slider rail defaults");
         }
 
+        // 3c) ebs::ConsoleFader: pro-console vertical fader. The cap rides
+        // the range (top = max, bottom = min) and setValue(notify) reports.
+        {
+            ebs::ConsoleFader f;
+            f.setSize (48, 220);
+            f.setRange (-60.0, 12.0, 0.1);
+            f.setValue (0.0, false);
+            check (f.positionForValue (12.0) < f.positionForValue (0.0)
+                       && f.positionForValue (0.0) < f.positionForValue (-60.0),
+                   "console fader: cap travel maps top to max and bottom to min");
+            double notified = -999.0;
+            f.onValueChange = [&notified] (double v) { notified = v; };
+            f.setValue (3.0, true);
+            check (std::abs (notified - 3.0) < 1.0e-9,
+                   "console fader: setValue(notify) fires onValueChange");
+            const auto img = renderOnClear (48, 220, [&] (juce::Graphics& g)
+                { f.paint (g); });
+            check (inkPixels (img) > 500,
+                   "console fader paints its groove and cap");
+        }
+
+        // 3d) ebs::PanStrip: -1..1, clamped; the accent thumb moves right of
+        // centre for a positive balance.
+        {
+            ebs::PanStrip p;
+            p.setSize (108, 12);
+            p.setValue (2.0, false);
+            check (p.getValue() == 1.0,
+                   "pan strip clamps to its -1..1 range");
+            double notified = 0.0;
+            p.onValueChange = [&notified] (double v) { notified = v; };
+            p.setValue (0.25, true);
+            check (std::abs (notified - 0.25) < 1.0e-9,
+                   "pan strip fires onValueChange on setValue(notify)");
+            const auto img = renderToImage (108, 12, [&] (juce::Graphics& g)
+                { p.paint (g); });
+            int brightSum = 0, brightCount = 0;
+            for (int x = 0; x < 108; ++x)
+                if (img.getPixelAt (x, 6).getBrightness() > 0.5f)
+                {
+                    brightSum += x;
+                    ++brightCount;
+                }
+            check (brightCount > 0 && brightSum / brightCount > 54,
+                   "pan strip thumb sits right of centre for a positive value");
+        }
+
         // 4) ebs::PowerToggle: engaged glow gold / idle grey / dimmed when off.
         constexpr auto countGold = [] (const juce::Image& img)
         {

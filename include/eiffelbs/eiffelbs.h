@@ -49,6 +49,8 @@
 #include "eiffelbs/GuidedTour.h"
 #include "eiffelbs/Knob.h"
 #include "eiffelbs/MiniSlider.h"
+#include "eiffelbs/ConsoleFader.h"
+#include "eiffelbs/PanStrip.h"
 #include "eiffelbs/MorphSlider.h"
 #include "eiffelbs/PowerToggle.h"
 #include "eiffelbs/ToggleSwitch.h"
