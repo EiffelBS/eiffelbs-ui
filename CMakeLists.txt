@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.47 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.48 LANGUAGES C CXX)
+
+# v0.93.48: ebs::IconButton::Shape::info - circled "i" for inspector toggles,
+# matching Sidebar::ToggleGlyph::info. Additive enum value.
 
 # v0.93.47: ebs::Sidebar::ToggleGlyph (chevron default / info circled "i")
 # for inspector rails toggled by an info affordance. Additive, no behaviour

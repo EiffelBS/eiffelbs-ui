@@ -122,6 +122,9 @@ static const char* const kSvgGlobe       = R"(<svg viewBox="0 0 24 24" fill="non
 // Distinct from copy (two overlapping pages): the clipboard carries the
 // board and its clip, the action a field offers beside its text.
 static const char* const kSvgPaste       = R"(<svg viewBox="0 0 24 24" fill="none" stroke="#010101" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>)";
+// Feather "info" (verbatim): the inspector toggle, a circled "i". Matches
+// ebs::Sidebar::ToggleGlyph::info on the inspector's own collapse rail.
+static const char* const kSvgInfo        = R"(<svg viewBox="0 0 24 24" fill="none" stroke="#010101" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>)";
 
 // Feather "maximize-2" / "minimize-2" (verbatim): the fullscreen enter /
 // exit pair - four corners pointing out / in. One glyph for both states
@@ -204,7 +207,9 @@ public:
                        // (rename a preset, edit a text field) at small
                        // sizes, where the feather Error 0x80070006: Descripteur non valide outline thins out.
                        // Appended at the end like the others above.
-                       pencil };
+                        pencil,
+                        // Circled "i": toggles an inspector / detail panel.
+                        info };
 
     /** JUCE-standard per-instance / theme-level colour hooks. Resolution
      *  order: Component::setColour() override > LookAndFeel::
@@ -821,6 +826,7 @@ private:
             case Shape::edit:        return kSvgEdit;
             case Shape::globe:       return kSvgGlobe;
             case Shape::paste:       return kSvgPaste;
+            case Shape::info:        return kSvgInfo;
             case Shape::expand:      return kSvgExpand;
             case Shape::compress:    return kSvgCompress;
             default:              return nullptr;
