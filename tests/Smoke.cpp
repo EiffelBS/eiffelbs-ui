@@ -5152,6 +5152,60 @@ int main()
             wavFile.deleteFile();
         }
 
+        {
+            // SplitMenuButton toggle mode + SliderMenuItem: the switch
+            // face flips a persistent state (and reports only on change),
+            // the width accounts for the tick slot, and a slider built for
+            // a popup menu reports live values without a mouse.
+            ebs::SplitMenuButton button;
+            button.setPrimaryText ("Attacks");
+            button.onPrimary = [] {};
+            int flips = 0;
+            bool lastValue = false;
+            button.onToggleChanged = [&] (bool on) { ++flips; lastValue = on; };
+            button.setToggleMode (true);
+            const int momentaryWidth = button.widthForContent();
+            button.setToggleMode (false);
+            const int plainWidth = button.widthForContent();
+            button.setToggleMode (true);
+            check (momentaryWidth == plainWidth + 16,
+                   "toggle mode reserves its tick slot in the measured width");
+            check (! button.isToggled() && ! button.isMenuOnly(),
+                   "toggle mode starts off and is not menu-only once wired");
+            button.clickPrimaryForTest();
+            check (button.isToggled() && flips == 1 && lastValue,
+                   "a primary click flips the switch on and reports it");
+            button.clickPrimaryForTest();
+            check (! button.isToggled() && flips == 2 && ! lastValue,
+                   "a second primary click flips it back off");
+            button.setToggled (false, juce::sendNotification);
+            check (flips == 2, "setting the state it already has stays silent");
+            button.setToggled (true, juce::sendNotification);
+            check (button.isToggled() && flips == 3,
+                   "setToggled with notification reports a real change");
+
+            double sliderValue = -1.0;
+            int sliderReports = 0;
+            auto* item = new ebs::SliderMenuItem ("Level", 0.0, 1.0, 0.5, 0.01);
+            item->onValueChanged = [&] (double v) { ++sliderReports; sliderValue = v; };
+            item->setSize (ebs::SliderMenuItem::preferredWidth,
+                           ebs::SliderMenuItem::preferredHeight);
+            check (std::abs (item->valueForTest() - 0.5) < 1e-9
+                   && item->sliderBoundsForTest().getHeight() > 0,
+                   "the menu slider item lays out its slider");
+            item->setValue (0.8, juce::sendNotificationSync);
+            std::printf ("[INFO] menu slider reports=%d value=%.3f itemValue=%.3f\n",
+                         sliderReports, sliderValue, item->valueForTest());
+            check (sliderReports == 1 && std::abs (sliderValue - 0.8) < 1e-9,
+                   "the menu slider reports live values to its host");
+            juce::PopupMenu menu;
+            menu.addCustomItem (0, *item, ebs::SliderMenuItem::preferredWidth,
+                                ebs::SliderMenuItem::preferredHeight, false);
+            check (menu.getNumItems() == 1,
+                   "the slider item installs into a popup menu");
+            delete item;
+        }
+
         // v0.84.8 LyricRoll: a reusable note + syllable roll. The mapping is
         // the contract a host uses to place popovers, so it is checked on the
         // VALUES, and both views must actually paint the same notes.

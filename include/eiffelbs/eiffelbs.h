@@ -34,6 +34,7 @@
 #include "eiffelbs/PillButton.h"
 #include "eiffelbs/MenuChevronButton.h"
 #include "eiffelbs/SplitMenuButton.h"
+#include "eiffelbs/SliderMenuItem.h"
 #include "eiffelbs/SearchableModelPicker.h"
 #include "eiffelbs/FilterableComboBox.h"
 #include "eiffelbs/WaveformRegionSelector.h"
