@@ -125,6 +125,8 @@ static const char* const kSvgPaste       = R"(<svg viewBox="0 0 24 24" fill="non
 // Feather "info" (verbatim): the inspector toggle, a circled "i". Matches
 // ebs::Sidebar::ToggleGlyph::info on the inspector's own collapse rail.
 static const char* const kSvgInfo        = R"(<svg viewBox="0 0 24 24" fill="none" stroke="#010101" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>)";
+// Feather "scissors" (verbatim): split a clip at the playhead.
+static const char* const kSvgScissors    = R"(<svg viewBox="0 0 24 24" fill="none" stroke="#010101" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>)";
 
 // Feather "maximize-2" / "minimize-2" (verbatim): the fullscreen enter /
 // exit pair - four corners pointing out / in. One glyph for both states
@@ -209,7 +211,9 @@ public:
                        // Appended at the end like the others above.
                         pencil,
                         // Circled "i": toggles an inspector / detail panel.
-                        info };
+                        info,
+                        // Scissors: split a clip at the playhead.
+                        scissors };
 
     /** JUCE-standard per-instance / theme-level colour hooks. Resolution
      *  order: Component::setColour() override > LookAndFeel::
@@ -827,6 +831,7 @@ private:
             case Shape::globe:       return kSvgGlobe;
             case Shape::paste:       return kSvgPaste;
             case Shape::info:        return kSvgInfo;
+            case Shape::scissors:    return kSvgScissors;
             case Shape::expand:      return kSvgExpand;
             case Shape::compress:    return kSvgCompress;
             default:              return nullptr;
