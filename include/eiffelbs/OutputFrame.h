@@ -88,6 +88,16 @@ public:
         reloadWaveform() drops them and notifies onWaveformFileChanged so
         the host refeeds. */
     void setWaveformMarkers (std::vector<std::pair<double, float>> sensitiveMarks);
+    /** Localised labels for the internal Transients switch + its level
+        menu item. ebs ships English defaults ("Transients" / "Level"); a
+        host with its own catalog overrides both so the frame never mixes
+        languages with the panel around it. */
+    void setAttackLabels (const juce::String& toggleText, const juce::String& levelText)
+    {
+        attacksToggleText_ = toggleText;
+        attacksLevelText_ = levelText;
+        attacksButton_.setPrimaryText (toggleText);
+    }
     /** The level slider's position, 0..1 (0.5 = the normal set). */
     void setAttackLevel (double level01);
     double attackLevel() const noexcept { return attackLevel_; }
@@ -224,7 +234,11 @@ private:
     std::vector<std::pair<double, float>> rawAttackMarkers_;
     std::vector<std::pair<double, float>> filteredAttackMarkers_;
     double attackLevel_ = 0.5;
-    bool attacksOn_ = true;
+    // OFF by default: marks are an inspection aid the reader asks for,
+    // never ambient decoration on every result.
+    bool attacksOn_ = false;
+    juce::String attacksToggleText_ { "Transients" };
+    juce::String attacksLevelText_ { "Level" };
     std::unique_ptr<juce::Component> attacksMenuKeepAlive_;
     juce::Component* extra = nullptr;   // optional host widget (tag chips)
     int extraWidth = 0;
@@ -322,9 +336,9 @@ inline OutputFrame::OutputFrame (Bindings b) : bindings (std::move (b))
     enhanceStatus.setText ("not enhanced yet", juce::dontSendNotification);
 
     frame.addAndMakeVisible (attacksButton_);
-    attacksButton_.setPrimaryText ("Attacks");
+    attacksButton_.setPrimaryText (attacksToggleText_);
     attacksButton_.setToggleMode (true);
-    attacksButton_.setToggled (true, juce::dontSendNotification);
+    attacksButton_.setToggled (false, juce::dontSendNotification);
     attacksButton_.onToggleChanged = [this] (bool on)
     {
         attacksOn_ = on;
@@ -333,7 +347,7 @@ inline OutputFrame::OutputFrame (Bindings b) : bindings (std::move (b))
     attacksButton_.onMenu = [this]
     {
         juce::PopupMenu menu;
-        auto* level = new ebs::SliderMenuItem ("Level", 0.0, 1.0, attackLevel_, 0.01);
+        auto* level = new ebs::SliderMenuItem (attacksLevelText_, 0.0, 1.0, attackLevel_, 0.01);
         level->onValueChanged = [this] (double value)
         {
             attackLevel_ = value;
@@ -341,7 +355,7 @@ inline OutputFrame::OutputFrame (Bindings b) : bindings (std::move (b))
         };
         attacksMenuKeepAlive_.reset (level);
         menu.addCustomItem (0, *level, ebs::SliderMenuItem::preferredWidth,
-                            ebs::SliderMenuItem::preferredHeight, false, nullptr, "Level");
+                            ebs::SliderMenuItem::preferredHeight, false, nullptr, attacksLevelText_);
         juce::Component::SafePointer<OutputFrame> safe (this);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&attacksButton_),
             [safe] (int)

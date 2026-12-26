@@ -5287,7 +5287,11 @@ int main()
             frame.setAttackLevel (1.0);
             check (frame.attackMarkCountForTest() == 5,
                    "OutputFrame at level 1 keeps every mark");
-            check (frame.attacksOnForTest(), "OutputFrame attacks start on");
+            check (! frame.attacksOnForTest(),
+                   "OutputFrame transients start OFF (an inspection aid, not ambient)");
+            frame.setAttackLabels ("Transients", "Niveau");
+            check (frame.attackMarkCountForTest() == 5,
+                   "OutputFrame relabels its transients switch without losing marks");
             wavFile.deleteFile();
         }
 

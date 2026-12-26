@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.45 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.46 LANGUAGES C CXX)
 
 # v0.93.42: IconButton gains Shape::pencil, the FILLED standard pencil for
 # edit-in-place actions at small sizes (procedural, appended at the enum
