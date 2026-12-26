@@ -75,7 +75,8 @@ public:
         const auto span = maxValue - minValue;
         const auto fraction = span > 0.0
             ? juce::jlimit (0.0, 1.0, (v - minValue) / span) : 0.0;
-        return travelBottom() - (float) fraction * travel + capHeight * 0.5f;
+        // travelTop/travelBottom are cap-CENTRE positions already.
+        return travelBottom() - (float) fraction * travel;
     }
 
     void paint (juce::Graphics& g) override

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.51 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.52 LANGUAGES C CXX)
 
 # v0.93.50: ebs::Sidebar::Edge::Bottom - a dock band: the rail runs along the
 # top of the content, the size is a height (setHeights / setSidebarHeight /
