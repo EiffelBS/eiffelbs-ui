@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.49 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.50 LANGUAGES C CXX)
+
+# v0.93.50: ebs::Sidebar::Edge::Bottom - a dock band: the rail runs along the
+# top of the content, the size is a height (setHeights / setSidebarHeight /
+# getSidebarHeight / outerHeight / onHeightChanged / setMaxHeightFraction),
+# and the chevron points down when expanded, up when collapsed. Additive;
+# right/left sidebars are unchanged.
 
 # v0.93.49: IconButton::Shape::scissors - split-at-playhead affordance for
 # timeline editors. Additive enum value.

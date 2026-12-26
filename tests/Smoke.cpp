@@ -3148,6 +3148,45 @@ int main()
         check (prop.handleBoundsForTest().getWidth() == ebs::Sidebar::railWidth(),
                 "sidebar rail keeps its width under the cap");
         host.removeAllChildren();
+        // 5b-2) ebs::Sidebar::Edge::Bottom: a dock band whose rail runs along
+        // the TOP of the content and whose size is a HEIGHT.
+        {
+            ebs::Sidebar band (ebs::Sidebar::Edge::Bottom);
+            band.setHeights (120, 400, 220);
+            juce::Component bandBody;
+            band.setContent (&bandBody);
+            band.setSize (500, 220 + ebs::Sidebar::railWidth());
+            band.resized();
+            check (band.outerHeight() == 220 + ebs::Sidebar::railWidth()
+                       && band.getSidebarHeight() == 220 && bandBody.isVisible()
+                       && bandBody.getHeight() == 220
+                       && bandBody.getY() == ebs::Sidebar::railWidth()
+                       && band.handleBoundsForTest().getHeight() == ebs::Sidebar::railWidth()
+                       && band.handleBoundsForTest().getY() == 0,
+                   "bottom sidebar puts its rail above the body");
+            int heightCb = -1;
+            band.onHeightChanged = [&] (int h) { heightCb = h; };
+            band.setSidebarHeight (60);   // below min -> clamped
+            check (band.getSidebarHeight() == 120 && heightCb == 120,
+                   "bottom sidebar height clamps to minimum and notifies");
+            band.setSidebarHeight (900);  // above max -> clamped
+            check (band.getSidebarHeight() == 400,
+                   "bottom sidebar height clamps to maximum");
+            band.setCollapsed (true);
+            check (band.isCollapsed()
+                       && band.outerHeight() == ebs::Sidebar::railWidth()
+                       && ! bandBody.isVisible(),
+                   "bottom sidebar collapse keeps only its rail");
+            band.setCollapsed (false);
+            check (! band.isCollapsed() && bandBody.isVisible()
+                       && band.outerHeight() == 400 + ebs::Sidebar::railWidth(),
+                   "bottom sidebar expand restores content and height");
+            band.setSize (500, band.outerHeight());
+            const auto bandImg = renderToImage (500, band.getHeight(),
+                [&] (juce::Graphics& g) { band.paintEntireComponent (g, false); });
+            check (inkPixels (bandImg) > 200, "bottom sidebar paints its rail");
+            band.setContent (nullptr);
+        }
         side.setContent (nullptr);
          // 5c) ebs::BandGrip: height clamp and painting.
          ebs::BandGrip grip;

@@ -27,8 +27,12 @@ class Sidebar : public juce::Component
 {
 public:
     /** Which outer edge carries the handle strip. Right = content on the
-        right side of the host (collapse pushes right); Left mirrors it. */
-    enum class Edge { Right, Left };
+        right side of the host (collapse pushes right); Left mirrors it.
+        Bottom = a dock band: the rail runs along the TOP edge of the content
+        (the side the content collapses towards), the size is a HEIGHT and
+        the rail drags vertically. Its chevron points down when expanded
+        (collapse pushes down) and up when collapsed (expand pulls back up). */
+    enum class Edge { Right, Left, Bottom };
 
     /** Glyph on the collapse rail. `chevron` is the default for every host;
         `info` draws a circled "i" for inspector panels toggled by an info
@@ -46,7 +50,9 @@ public:
         // Default cursor is the resize affordance; the handle refines it
         // per zone on mouseMove (hand over the chevron). Collapsed, the
         // whole rail is the toggle -> hand cursor (set in setCollapsed).
-        handle.setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+        handle.setMouseCursor (side == Edge::Bottom
+                                   ? juce::MouseCursor::UpDownResizeCursor
+                                   : juce::MouseCursor::LeftRightResizeCursor);
         syncChevron();
     }
 
@@ -81,7 +87,9 @@ public:
         // Cursor follows the mode: toggle-only rail when collapsed.
         handle.setMouseCursor (collapsed
             ? juce::MouseCursor::PointingHandCursor
-            : juce::MouseCursor::LeftRightResizeCursor);
+            : side == Edge::Bottom
+                ? juce::MouseCursor::UpDownResizeCursor
+                : juce::MouseCursor::LeftRightResizeCursor);
         if (onCollapsed != nullptr)
             onCollapsed (collapsed);
         resized();
@@ -91,7 +99,7 @@ public:
     bool isCollapsed() const noexcept { return collapsed; }
 
     /** User width of the EXPANDED body (rail strip excluded). Clamped
-        to [minWidth, effectiveMaxWidth()]. Fires onWidthChanged when it
+        to [minWidth, effectiveMaxSize()]. Fires onWidthChanged when it
         changes. Also asks the PARENT to re-layout: the host reserves
         outerWidth() in its own resized(), so a drag must propagate upward
         (otherwise the sidebar paints inside stale bounds until the next
@@ -100,17 +108,19 @@ public:
         persists USER-initiated widths, never clamp-backs. */
     void setSidebarWidth (int w, bool notify = true)
     {
-        const int clamped = juce::jlimit (minWidth, effectiveMaxWidth(), w);
-        if (bodyWidth == clamped)
-            return;
-        bodyWidth = clamped;
-        if (notify && onWidthChanged != nullptr)
-            onWidthChanged (bodyWidth);
-        resized();
-        relayoutParent();
+        setBodySize (w, notify);
     }
 
     int getSidebarWidth() const noexcept { return bodyWidth; }
+
+    /** Bottom-edge spelling of the same user size (the body HEIGHT). Both
+        names read/write the one stored size, so a host can use whichever
+        matches its edge. */
+    int getSidebarHeight() const noexcept { return bodyWidth; }
+    void setSidebarHeight (int h, bool notify = true)
+    {
+        setBodySize (h, notify);
+    }
 
     void setWidths (int minW, int maxW, int defaultW)
     {
@@ -122,8 +132,14 @@ public:
         // set (restore path): setWidths runs at wiring time, before the
         // parent has a size - clamping bodyWidth here would crush a
         // restored width to minWidth via the zero-size parent.
-        bodyWidth = juce::jlimit (minWidth, effectiveMaxWidth(), defaultW);
+        bodyWidth = juce::jlimit (minWidth, effectiveMaxSize(), defaultW);
         // NO resized()/relayoutParent() here (same reason as setContent).
+    }
+
+    /** Bottom-edge spelling of setWidths(): the stored size is a height. */
+    void setHeights (int minH, int maxH, int defaultH)
+    {
+        setWidths (minH, maxH, defaultH);
     }
 
     /** Fraction of the PARENT width the expanded body may take (0..1,
@@ -135,6 +151,14 @@ public:
         // Re-clamp silently: the fraction change is host policy, not a
         // user drag - must not overwrite the persisted user width.
         setSidebarWidth (bodyWidth, false);
+    }
+
+    /** Bottom-edge spelling of setMaxWidthFraction() (out of the host's
+        HEIGHT). */
+    void setMaxHeightFraction (float f)
+    {
+        maxWidthFraction = juce::jlimit (0.1f, 0.95f, f);
+        setBodySize (bodyWidth, false);
     }
 
     /** Switch the collapse rail between the default chevron and a circled
@@ -157,8 +181,18 @@ public:
         return collapsed ? railWidth() : bodyWidth + railWidth();
     }
 
+    /** Bottom-edge spelling of outerWidth(): the total height the host
+        should reserve (rail + body when expanded, the bare rail otherwise). */
+    int outerHeight() const noexcept
+    {
+        return collapsed ? railWidth() : bodyWidth + railWidth();
+    }
+
     /** Host callbacks (persist width / collapsed in ui-state...). */
     std::function<void (int newWidth)> onWidthChanged;
+    /** Bottom-edge hosts persist / re-lay out through this one, like
+        onWidthChanged for the side edges. */
+    std::function<void (int newHeight)> onHeightChanged;
     std::function<void (bool collapsed)> onCollapsed;
 
     void resized() override
@@ -175,8 +209,11 @@ public:
         // policy (30% default, half max, user width); this resized() only
         // lays out rail + content in the bounds the host gave us.
         auto b = getLocalBounds();
-        auto strip = (side == Edge::Right) ? b.removeFromLeft (railWidth())
-                                           : b.removeFromRight (railWidth());
+        // The rail always sits on the CONTENT side: beside the body for a
+        // left/right sidebar, ABOVE it for a bottom dock band.
+        auto strip = side == Edge::Right ? b.removeFromLeft (railWidth())
+                   : side == Edge::Bottom ? b.removeFromTop (railWidth())
+                                          : b.removeFromRight (railWidth());
         handle.setBounds (strip);
         if (content != nullptr)
             content->setBounds (collapsed ? juce::Rectangle<int>() : b);
@@ -231,9 +268,14 @@ private:
             if (active && owner != nullptr)
             {
                 g.setColour (ebs::accent());
-                const float x = (owner->side == Edge::Right)
-                    ? b.getX() + 1.0f : b.getRight() - 1.0f;
-                g.fillRect (x - 1.0f, 0.0f, 2.0f, b.getHeight());
+                if (owner->side == Edge::Bottom)
+                    g.fillRect (0.0f, b.getBottom() - 2.0f, b.getWidth(), 2.0f);
+                else
+                {
+                    const float x = (owner->side == Edge::Right)
+                        ? b.getX() + 1.0f : b.getRight() - 1.0f;
+                    g.fillRect (x - 1.0f, 0.0f, 2.0f, b.getHeight());
+                }
             }
             g.setColour (active ? ebs::accent() : ebs::textDim());
             const auto cx = b.getCentreX();
@@ -252,7 +294,11 @@ private:
                 chev.addTriangle (cx - 3.0f, cy - 5.0f,
                                   cx + 3.0f, cy,
                                   cx - 3.0f, cy + 5.0f);   // ">" glyph
-                if (collapsedState)
+                if (owner != nullptr && owner->side == Edge::Bottom)
+                    chev.applyTransform (juce::AffineTransform::rotation (
+                        (owner->collapsed ? -1.0f : 1.0f)
+                            * juce::MathConstants<float>::halfPi, cx, cy));
+                else if (collapsedState)
                     chev.applyTransform (juce::AffineTransform::rotation (
                         juce::MathConstants<float>::pi, cx, cy));
                 g.fillPath (chev);
@@ -261,7 +307,7 @@ private:
 
         void mouseDown (const juce::MouseEvent& e) override
         {
-            dragStartX = e.getScreenPosition().x;
+            dragStart = e.getScreenPosition();
             dragStartWidth = owner != nullptr ? owner->bodyWidth : 300;
         }
 
@@ -272,10 +318,12 @@ private:
             if (e.getDistanceFromDragStart() < 4)
                 return;                            // dead zone: click later
             repaint();                             // keep the accent line lit
-            const int dx = e.getScreenPosition().x - dragStartX;
-            // Right-edge sidebar: dragging LEFT grows the body.
-            const int delta = (owner->side == Edge::Right) ? -dx : dx;
-            owner->setSidebarWidth (dragStartWidth + delta);
+            const auto drag = e.getScreenPosition() - dragStart;
+            // Right-edge sidebar: dragging LEFT grows the body. A bottom band
+            // grows when the rail is dragged UP.
+            const int delta = owner->side == Edge::Bottom ? -drag.y
+                            : owner->side == Edge::Right  ? -drag.x : drag.x;
+            owner->setBodySize (dragStartWidth + delta, true);
         }
 
         void mouseUp (const juce::MouseEvent& e) override
@@ -314,10 +362,13 @@ private:
             }
             setMouseCursor (chevronZone().contains (pos)
                 ? juce::MouseCursor::PointingHandCursor
-                : juce::MouseCursor::LeftRightResizeCursor);
+                : (owner != nullptr && owner->side == Edge::Bottom)
+                    ? juce::MouseCursor::UpDownResizeCursor
+                    : juce::MouseCursor::LeftRightResizeCursor);
         }
 
-        int dragStartX = 0, dragStartWidth = 300;
+        juce::Point<int> dragStart;
+        int dragStartWidth = 300;
     };
 
     // Right edge: expanded = chevron points right (collapse pushes right
@@ -331,6 +382,28 @@ private:
         handle.repaint();
     }
 
+    /** One size, two spellings. The bottom edge stores a HEIGHT in the same
+        field a side sidebar stores its width in; the right callback fires. */
+    void setBodySize (int candidate, bool notify)
+    {
+        const int clamped = juce::jlimit (minWidth, effectiveMaxSize(), candidate);
+        if (bodyWidth == clamped)
+            return;
+        bodyWidth = clamped;
+        if (notify)
+        {
+            if (side == Edge::Bottom)
+            {
+                if (onHeightChanged != nullptr)
+                    onHeightChanged (bodyWidth);
+            }
+            else if (onWidthChanged != nullptr)
+                onWidthChanged (bodyWidth);
+        }
+        resized();
+        relayoutParent();
+    }
+
     /** Ask the parent to re-run its layout: the host positions us with
         outerWidth() in ITS resized(), so our own resized() is not enough
         - without this the new width only shows after an app-level resize.
@@ -342,22 +415,25 @@ private:
             p->resized();
     }
 
-    /** Upper width bound: fixed max when setWidths() got maxW > 0, else
-        maxWidthFraction of the parent width (default = half the host).
-        No parent yet (pre-layout: width 0) -> NO proportional clamp yet
-        (returns a huge bound): the host applies the real clamp in its
-        own resized(), when the window size is known. Clamping against a
-        zero parent here would crush every restored width to minWidth.
-        Headless (never parented, e.g. smoke) -> fixed fallback. */
-    int effectiveMaxWidth() const
+    /** Upper size bound: fixed max when setWidths()/setHeights() got a maxW
+        > 0, else maxWidthFraction of the parent WIDTH (side edges) or HEIGHT
+        (bottom edge) - default half the host. No parent yet (pre-layout:
+        size 0) -> NO proportional clamp yet (returns a huge bound): the host
+        applies the real clamp in its own resized(), when the window size is
+        known. Clamping against a zero parent here would crush every restored
+        size to the minimum. Headless (never parented, e.g. smoke) -> fixed
+        fallback. */
+    int effectiveMaxSize() const
     {
         if (fixedMaxWidth > 0)
             return juce::jmax (minWidth, fixedMaxWidth);
         if (auto* p = getParentComponent())
         {
-            if (p->getWidth() > 0)
+            const int extent = side == Edge::Bottom ? p->getHeight()
+                                                    : p->getWidth();
+            if (extent > 0)
                 return juce::jmax (minWidth,
-                    (int) ((float) p->getWidth() * maxWidthFraction));
+                    (int) ((float) extent * maxWidthFraction));
             return (std::numeric_limits<int>::max)();   // pre-layout: no clamp
         }
         return juce::jmax (minWidth, fallbackMaxWidth);
