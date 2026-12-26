@@ -19,9 +19,11 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <eiffelbs/Waveform.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <utility>
+#include <vector>
 
 namespace ebs
 {
@@ -102,6 +104,7 @@ public:
         {
             hasSel = false;
             startSel = endSel = 0.0;
+            snapTimes.clear();
         }
         else
         {
@@ -109,6 +112,35 @@ public:
             endSel = juce::jlimit (startSel, totalSec, endSel);
             hasSel = endSel - startSel > minimumSelectionSeconds();
         }
+        repaint();
+    }
+
+    /** Times (seconds, any order) the zone edges land on when a drag ENDS,
+        within `maxDistanceSec`: the host feeds the same attack times it
+        draws as markers on the waveform, and every zone gesture snaps
+        consistently. A move snaps the start and shifts the end (span
+        preserved); resize and create snap each edge independently.
+        Cleared automatically when the total length drops to 0 (a new
+        file). Empty = no snapping, the default. */
+    void setSnapTimes (std::vector<double> times, double maxDistanceSec = 0.25)
+    {
+        snapTimes.clear();
+        snapTimes.reserve (times.size());
+        for (const double t : times)
+            if (std::isfinite (t) && t >= 0.0)
+                snapTimes.push_back (t);
+        std::sort (snapTimes.begin(), snapTimes.end());
+        snapMaxDistanceSec = juce::jmax (0.0, maxDistanceSec);
+    }
+
+    void clearSnapTimes() { snapTimes.clear(); }
+    bool hasSnapTimes() const noexcept { return ! snapTimes.empty(); }
+
+    int snapTimeCountForTest() const noexcept { return (int) snapTimes.size(); }
+    /** Run the same landing a drag end runs, without a mouse event. */
+    void applySelectionSnapForTest (bool preserveSpan)
+    {
+        applySelectionSnap (preserveSpan);
         repaint();
     }
 
@@ -338,6 +370,8 @@ public:
                 onSelectionCleared();
             return;
         }
+        applySelectionSnap (wasDrag == Drag::move);
+        repaint();
         applySelectionZoom();
         if (onSelectionChanged != nullptr)
             onSelectionChanged (startSel, endSel);
@@ -378,6 +412,59 @@ private:
     }
 
     static constexpr double minimumSelectionSeconds() noexcept { return 0.05; }
+
+    /** Land the zone edges on the nearest snap times (see setSnapTimes). */
+    void applySelectionSnap (bool preserveSpan)
+    {
+        if (! hasSel || snapTimes.empty() || snapMaxDistanceSec <= 0.0
+            || totalSec <= 0.0)
+            return;
+        auto nearestWithin = [&] (double t) -> double
+        {
+            const auto it = std::lower_bound (snapTimes.begin(), snapTimes.end(), t);
+            double best = -1.0;
+            double bestDistance = snapMaxDistanceSec;
+            if (it != snapTimes.end())
+            {
+                const double d = std::abs (*it - t);
+                if (d <= bestDistance) { bestDistance = d; best = *it; }
+            }
+            if (it != snapTimes.begin())
+            {
+                const double candidate = *(it - 1);
+                const double d = std::abs (candidate - t);
+                if (d <= bestDistance) { bestDistance = d; best = candidate; }
+            }
+            return best;
+        };
+        if (preserveSpan)
+        {
+            const double snapped = nearestWithin (startSel);
+            if (snapped < 0.0)
+                return;
+            const double span = endSel - startSel;
+            double start = snapped;
+            double end = snapped + span;
+            if (start < 0.0) { start = 0.0; end = span; }
+            if (end > totalSec) { end = totalSec; start = totalSec - span; }
+            startSel = start;
+            endSel = end;
+            return;
+        }
+        double first = startSel;
+        double second = endSel;
+        if (const double snapped = nearestWithin (first); snapped >= 0.0)
+            first = snapped;
+        if (const double snapped = nearestWithin (second); snapped >= 0.0)
+            second = snapped;
+        first = juce::jlimit (0.0, totalSec, first);
+        second = juce::jlimit (first + minimumSelectionSeconds(), totalSec, second);
+        if (second - first > minimumSelectionSeconds())
+        {
+            startSel = first;
+            endSel = second;
+        }
+    }
 
     void applySelectionZoom()
     {
@@ -438,6 +525,9 @@ private:
     bool savedHadSelection = false;
     double moveStart = 0.0;
     double moveEnd = 0.0;
+    /** Landing times for zone drags, sorted - see setSnapTimes. */
+    std::vector<double> snapTimes;
+    double snapMaxDistanceSec = 0.25;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformRegionSelector)
 };

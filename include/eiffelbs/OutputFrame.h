@@ -24,6 +24,8 @@
 #include "eiffelbs/PillButton.h"
 #include "eiffelbs/IconButton.h"
 #include "eiffelbs/FileGripButton.h"
+#include "eiffelbs/SplitMenuButton.h"
+#include "eiffelbs/SliderMenuItem.h"
 
 #include "eiffelbs/WaveformRegionSelector.h"
 
@@ -41,6 +43,11 @@ public:
         std::function<void()> onEnhance;
         /** Play a file FROM a position (seconds). */
         std::function<void (const juce::File&, double)> onPlayFile;
+        /** The file the waveform now shows changed (setAudio, enhanced
+            switch, refresh): the host (re)feeds attack marks for it via
+            setWaveformMarkers. Fired with an empty file when nothing is
+            loaded. */
+        std::function<void (const juce::File&)> onWaveformFileChanged;
         /** Transport position in FILE seconds (-1 = stopped). Kept for hosts
             that want it; the frame now runs its own clock. */
         std::function<double()> position;
@@ -72,6 +79,20 @@ public:
 
     void setAudio (const juce::File& wav);
     void setEnhancedFile (const juce::File& wav);
+    /** Feed the attack (transient) marks of the shown file: (time,
+        strength 0..1) pairs from the host's detection, at the SENSITIVE
+        setting. The frame owns the display layer from here: its Attacks
+        switch toggles the marks, its level slider filters them (strongest
+        only at the left, everything at the right), and while on, zone
+        drags snap to the shown attacks. Marks belong to the shown file:
+        reloadWaveform() drops them and notifies onWaveformFileChanged so
+        the host refeeds. */
+    void setWaveformMarkers (std::vector<std::pair<double, float>> sensitiveMarks);
+    /** The level slider's position, 0..1 (0.5 = the normal set). */
+    void setAttackLevel (double level01);
+    double attackLevel() const noexcept { return attackLevel_; }
+    bool attacksOnForTest() const noexcept { return attacksOn_; }
+    int attackMarkCountForTest() const noexcept { return (int) filteredAttackMarkers_.size(); }
     /** The primary action's label ("Add to Takes" / "Add to Sample Library"). */
     void setActionLabel (const juce::String& text)
     {
@@ -169,6 +190,15 @@ private:
     void updateTransport();
     void updateZone();
     void reloadWaveform();
+    /** Re-filter the raw marks at the current level and push them (plus
+        snap times) into the waveform + selector. */
+    void applyAttackLayer();
+    /** The level filter, generic over (time, strength) marks: strength
+        cutoff interpolating 0.20 -> 0.10 -> 0.0 and minimum distance
+        50 -> 40 -> 30 ms across level 0 / 0.5 / 1, strongest first. Input
+        need not be sorted; output is time-sorted. */
+    static std::vector<std::pair<double, float>> filteredAttackMarks (
+        const std::vector<std::pair<double, float>>& raw, double level01);
 
     Bindings bindings;
     ebs::FramedBody frame;
@@ -188,6 +218,14 @@ private:
     ebs::IconButton playButton { ebs::IconButton::Shape::play };
     ebs::FileGripButton hand { [this] { return exportForAction(); } };
     ebs::PillButton addButton { ebs::IconButton::Shape::plus, "Add to Takes" };
+    /** The attack layer's switch (face) + level menu (chevron), seated at
+        the right end of the Enhance row. */
+    ebs::SplitMenuButton attacksButton_;
+    std::vector<std::pair<double, float>> rawAttackMarkers_;
+    std::vector<std::pair<double, float>> filteredAttackMarkers_;
+    double attackLevel_ = 0.5;
+    bool attacksOn_ = true;
+    std::unique_ptr<juce::Component> attacksMenuKeepAlive_;
     juce::Component* extra = nullptr;   // optional host widget (tag chips)
     int extraWidth = 0;
     int extraHeight = 30;
@@ -283,6 +321,36 @@ inline OutputFrame::OutputFrame (Bindings b) : bindings (std::move (b))
     enhanceStatus.setJustificationType (juce::Justification::centredLeft);
     enhanceStatus.setText ("not enhanced yet", juce::dontSendNotification);
 
+    frame.addAndMakeVisible (attacksButton_);
+    attacksButton_.setPrimaryText ("Attacks");
+    attacksButton_.setToggleMode (true);
+    attacksButton_.setToggled (true, juce::dontSendNotification);
+    attacksButton_.onToggleChanged = [this] (bool on)
+    {
+        attacksOn_ = on;
+        applyAttackLayer();
+    };
+    attacksButton_.onMenu = [this]
+    {
+        juce::PopupMenu menu;
+        auto* level = new ebs::SliderMenuItem ("Level", 0.0, 1.0, attackLevel_, 0.01);
+        level->onValueChanged = [this] (double value)
+        {
+            attackLevel_ = value;
+            applyAttackLayer();
+        };
+        attacksMenuKeepAlive_.reset (level);
+        menu.addCustomItem (0, *level, ebs::SliderMenuItem::preferredWidth,
+                            ebs::SliderMenuItem::preferredHeight, false, nullptr, "Level");
+        juce::Component::SafePointer<OutputFrame> safe (this);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&attacksButton_),
+            [safe] (int)
+            {
+                if (safe != nullptr)
+                    safe->attacksMenuKeepAlive_.reset();
+            });
+    };
+
     frame.addAndMakeVisible (playButton);
     playButton.onClick = [this]
     {
@@ -338,6 +406,11 @@ inline void OutputFrame::reloadWaveform()
     waveform.setSource (wav);
     selector.setTotalSeconds (0.0);
     selector.clearSelection (false);
+    // The marks belonged to the previous file (setSource already dropped
+    // the waveform's copy): forget them and let the host refeed.
+    rawAttackMarkers_.clear();
+    filteredAttackMarkers_.clear();
+    selector.clearSnapTimes();
     if (wav.existsAsFile())
     {
         juce::AudioFormatManager formats;
@@ -352,6 +425,90 @@ inline void OutputFrame::reloadWaveform()
     }
     updateZone();
     resized ();   // the mono/stereo band choice lives in the flow
+    if (bindings.onWaveformFileChanged)
+        bindings.onWaveformFileChanged (wav);
+}
+
+inline void OutputFrame::setWaveformMarkers (
+    std::vector<std::pair<double, float>> sensitiveMarks)
+{
+    rawAttackMarkers_ = std::move (sensitiveMarks);
+    applyAttackLayer();
+}
+
+inline void OutputFrame::setAttackLevel (double level01)
+{
+    attackLevel_ = juce::jlimit (0.0, 1.0, level01);
+    applyAttackLayer();
+}
+
+inline void OutputFrame::applyAttackLayer()
+{
+    filteredAttackMarkers_ = filteredAttackMarks (rawAttackMarkers_, attackLevel_);
+    waveform.setMarkers (filteredAttackMarkers_);
+    waveform.setMarkersVisible (attacksOn_);
+    if (attacksOn_)
+    {
+        std::vector<double> times;
+        times.reserve (filteredAttackMarkers_.size());
+        for (const auto& mark : filteredAttackMarkers_)
+            times.push_back (mark.first);
+        selector.setSnapTimes (std::move (times));
+    }
+    else
+    {
+        selector.clearSnapTimes();
+    }
+}
+
+inline std::vector<std::pair<double, float>> OutputFrame::filteredAttackMarks (
+    const std::vector<std::pair<double, float>>& raw, double level01)
+{
+    const double s = juce::jlimit (0.0, 1.0, level01);
+    auto interpolate = [] (double at, double atZero, double atHalf, double atOne)
+    {
+        const double value = at < 0.5
+            ? atZero + (atHalf - atZero) * (at * 2.0)
+            : atHalf + (atOne - atHalf) * ((at - 0.5) * 2.0);
+        return juce::jlimit (juce::jmin (juce::jmin (atZero, atHalf), atOne),
+                             juce::jmax (juce::jmax (atZero, atHalf), atOne), value);
+    };
+    const float cutoff = (float) interpolate (s, 0.20, 0.10, 0.0);
+    const double distance = interpolate (s, 0.050, 0.040, 0.030);
+
+    std::vector<std::pair<double, float>> sorted = raw;
+    std::sort (sorted.begin(), sorted.end(),
+               [] (const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<std::pair<double, float>> kept;
+    for (const auto& mark : sorted)
+        if (mark.second >= cutoff)
+            kept.push_back (mark);
+    if (kept.size() < 2 || distance <= 0.0)
+        return kept;
+
+    std::vector<size_t> byStrength (kept.size());
+    for (size_t i = 0; i < kept.size(); ++i)
+        byStrength[i] = i;
+    std::sort (byStrength.begin(), byStrength.end(),
+               [&kept] (size_t a, size_t b) { return kept[a].second > kept[b].second; });
+    std::vector<bool> accepted (kept.size(), false);
+    for (const size_t candidate : byStrength)
+    {
+        bool tooClose = false;
+        for (size_t other = 0; other < kept.size() && ! tooClose; ++other)
+        {
+            if (accepted[other] && other != candidate)
+                tooClose = std::abs (kept[candidate].first - kept[other].first)
+                         < distance - 1.0e-9;
+        }
+        accepted[candidate] = ! tooClose;
+    }
+    std::vector<std::pair<double, float>> out;
+    out.reserve (kept.size());
+    for (size_t i = 0; i < kept.size(); ++i)
+        if (accepted[i])
+            out.push_back (kept[i]);
+    return out;
 }
 
 inline void OutputFrame::setAudio (const juce::File&)
@@ -584,6 +741,9 @@ inline void OutputFrame::applyFlow (const juce::Rectangle<int>& area, bool apply
     enhanceRow.removeFromLeft (8);
     placeIn (useEnhanced, enhanceRow.removeFromLeft (132));
     enhanceRow.removeFromLeft (8);
+    placeIn (attacksButton_, enhanceRow.removeFromRight (
+                 juce::jmax (90, attacksButton_.widthForContent())).withHeight (26));
+    enhanceRow.removeFromRight (8);
     placeIn (enhanceStatus, enhanceRow);
     y += 26;
     gap (6);

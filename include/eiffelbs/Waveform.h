@@ -51,6 +51,15 @@
 //   Marks belong to the current source: setSource() clears them, so a host
 //   can never show the previous file's attacks on the new file.
 //
+// SNAP TIMES
+//   Optional times the selection edges land on when a drag ENDS (within a
+//   configurable distance, default 0.25 s): the host feeds the same attack
+//   times it draws as markers and every selection gesture in every host
+//   snaps consistently, without each host re-implementing the landing. A
+//   MOVE drag snaps the start edge and shifts the end by the same delta
+//   (span preserved); resize/create snap each edge independently. Empty
+//   means no snapping - the default, so existing hosts are untouched.
+//
 // The thumbnail cache is OWNED by the component by default. A host showing
 // many rows (a take list) may inject one cache with setCache so the rows share
 // a bounded slot pool instead of each keeping its own.
@@ -162,6 +171,7 @@ namespace ebs
             visibleStartSec = 0.0;
             visibleEndSec = 0.0;
             markers.clear();
+            snapTimes.clear();
             envelopeDirty = true;
             ready = file.existsAsFile() ? ReadyState::Loading : ReadyState::Empty;
             if (file.existsAsFile())
@@ -552,6 +562,25 @@ namespace ebs
             return found;
         }
 
+        // === Snap times ===================================================
+        /** Times (seconds, any order) the selection edges land on when a
+            drag ends, within `maxDistanceSec`. Typically the same attack
+            times fed to setMarkers. A move preserves the span; resize and
+            create snap each edge on its own. */
+        void setSnapTimes (std::vector<double> times, double maxDistanceSec = 0.25)
+        {
+            snapTimes.clear();
+            snapTimes.reserve (times.size());
+            for (const double t : times)
+                if (std::isfinite (t) && t >= 0.0)
+                    snapTimes.push_back (t);
+            std::sort (snapTimes.begin(), snapTimes.end());
+            snapMaxDistanceSec = juce::jmax (0.0, maxDistanceSec);
+        }
+
+        void clearSnapTimes() { snapTimes.clear(); }
+        bool hasSnapTimes() const noexcept { return ! snapTimes.empty(); }
+
         // === Cache ==========================================================
 
         // The cache is a CONSTRUCTOR argument, not a setter: see the ctor.
@@ -589,6 +618,14 @@ namespace ebs
         /** Pixel columns the last paint drew marks into (aggregation proof:
             a dense mark list at full view-out must collapse to <= width). */
         int markerColumnsForTest() const noexcept { return lastMarkerColumns; }
+        int snapTimeCountForTest() const noexcept { return (int) snapTimes.size(); }
+        /** Run the same landing a drag end runs, without a mouse event. */
+        void applySelectionSnapForTest (bool preserveSpan)
+        {
+            applySelectionSnap (preserveSpan);
+            updateSelectionBounds();
+            repaint();
+        }
 
     private:
         static constexpr int kThumbnailSamples = 512;
@@ -1110,6 +1147,9 @@ namespace ebs
                 if (selection
                     && selection->second > selection->first + 1.0e-4)
                 {
+                    applySelectionSnap (false);
+                    updateSelectionBounds();
+                    repaint();
                     applySelectionZoom();
                     if (onSelectionChanged != nullptr)
                         onSelectionChanged (selection->first,
@@ -1128,10 +1168,61 @@ namespace ebs
             }
             if (what == Drag::move || what == Drag::resize)
             {
+                applySelectionSnap (what == Drag::move);
+                updateSelectionBounds();
+                repaint();
                 applySelectionZoom();
                 if (onSelectionChanged != nullptr)
                     onSelectionChanged (selection->first, selection->second);
             }
+        }
+
+        /** Land the selection edges on the nearest snap times (see
+            setSnapTimes). No-op without a selection or snap times. */
+        void applySelectionSnap (bool preserveSpan)
+        {
+            if (! selection || snapTimes.empty() || snapMaxDistanceSec <= 0.0)
+                return;
+            const double total = totalSeconds();
+            auto nearestWithin = [&] (double t) -> double
+            {
+                const auto it = std::lower_bound (snapTimes.begin(), snapTimes.end(), t);
+                double best = -1.0;
+                double bestDistance = snapMaxDistanceSec;
+                if (it != snapTimes.end())
+                {
+                    const double d = std::abs (*it - t);
+                    if (d <= bestDistance) { bestDistance = d; best = *it; }
+                }
+                if (it != snapTimes.begin())
+                {
+                    const double candidate = *(it - 1);
+                    const double d = std::abs (candidate - t);
+                    if (d <= bestDistance) { bestDistance = d; best = candidate; }
+                }
+                return best;
+            };
+            if (preserveSpan)
+            {
+                const double snapped = nearestWithin (selection->first);
+                if (snapped < 0.0)
+                    return;
+                const double span = selection->second - selection->first;
+                double start = snapped;
+                double end = snapped + span;
+                if (start < 0.0) { start = 0.0; end = span; }
+                if (total > 0.0 && end > total) { end = total; start = total - span; }
+                selection = { start, end };
+                return;
+            }
+            double first = selection->first;
+            double second = selection->second;
+            if (const double snapped = nearestWithin (first); snapped >= 0.0)
+                first = snapped;
+            if (const double snapped = nearestWithin (second); snapped >= 0.0)
+                second = snapped;
+            if (second > first)
+                selection = { first, second };
         }
 
         void mouseDoubleClick (const juce::MouseEvent&) override
@@ -1271,6 +1362,9 @@ namespace ebs
         bool hovered = false;
         /** Overlay marks (time, strength), sorted by time - see setMarkers. */
         std::vector<std::pair<double, float>> markers;
+        /** Landing times for selection drags, sorted - see setSnapTimes. */
+        std::vector<double> snapTimes;
+        double snapMaxDistanceSec = 0.25;
         /** Amber by default: neither the accent nor the played green, and
             the colour a beat layer would not choose. */
         juce::Colour markerColour { juce::Colour::fromRGB (255, 176, 66) };

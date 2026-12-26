@@ -5206,6 +5206,91 @@ int main()
             delete item;
         }
 
+        {
+            // Snap times: a selector zone and a waveform selection land
+            // their edges on the nearest snap time at drag end (move
+            // preserves the span), and OutputFrame filters raw attack
+            // marks by its level while notifying file changes.
+            ebs::WaveformRegionSelector sel;
+            sel.setTotalSeconds (10.0);
+            sel.setSelection (1.9, 3.1);
+            sel.setSnapTimes ({ 2.0, 3.0, 7.0 }, 0.25);
+            check (sel.snapTimeCountForTest() == 3, "the selector holds its snap times");
+            sel.applySelectionSnapForTest (false);
+            check (std::abs (sel.selectionStartSeconds() - 2.0) < 1e-9
+                   && std::abs (sel.selectionEndSeconds() - 3.0) < 1e-9,
+                   "selector edges land on the nearest snap times");
+            sel.setSelection (1.9, 2.9);
+            sel.applySelectionSnapForTest (true);
+            check (std::abs (sel.selectionStartSeconds() - 2.0) < 1e-9
+                   && std::abs (sel.selectionEndSeconds() - 3.0) < 1e-9,
+                   "a snapped move preserves the span");
+            sel.setSelection (4.4, 4.6);
+            sel.applySelectionSnapForTest (false);
+            check (std::abs (sel.selectionStartSeconds() - 4.4) < 1e-9,
+                   "edges outside every snap window stay put");
+            sel.clearSnapTimes();
+            check (! sel.hasSnapTimes(), "snap times clear");
+
+            const auto wavFile = juce::File::createTempFile (".wav");
+            wavFile.deleteFile();
+            bool wroteWav = false;
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> writer (
+                    wav.createWriterFor (new juce::FileOutputStream (wavFile),
+                                         44100.0, 1, 16, {}, 0));
+                if (writer != nullptr)
+                {
+                    juce::AudioBuffer<float> buf (1, 44100 * 4);
+                    auto* samples = buf.getWritePointer (0);
+                    std::fill (samples, samples + 44100 * 4, 0.4f);
+                    wroteWav = writer->writeFromAudioSampleBuffer (buf, 0, 44100 * 4);
+                }
+            }
+            check (wroteWav, "smoke writes its wav for the snap checks");
+
+            PaintableWaveform w;
+            w.setSize (400, 40);
+            w.setSource (wavFile);
+            for (int i = 0; i < 200
+                 && w.readyState() != ebs::Waveform::ReadyState::Ready; ++i)
+            {
+                juce::Timer::callPendingTimersSynchronously();
+                juce::Thread::sleep (10);
+            }
+            w.setSelection (0.9, 1.9);
+            w.setSnapTimes ({ 1.0, 2.0 }, 0.25);
+            w.applySelectionSnapForTest (false);
+            check (std::abs (w.selectionStart() - 1.0) < 1e-9
+                   && std::abs (w.selectionEnd() - 2.0) < 1e-9,
+                   "waveform selection edges land on snap times");
+            w.setSource (juce::File());
+            check (! w.hasSnapTimes() && ! w.hasMarkers(),
+                   "a new source drops snap times with the marks");
+
+            bool notified = false;
+            ebs::OutputFrame::Bindings bindings;
+            bindings.currentWav = [wavFile] { return wavFile; };
+            bindings.onWaveformFileChanged = [&] (const juce::File& f)
+            { notified = f == wavFile; };
+            ebs::OutputFrame frame (bindings);
+            frame.setAudio (wavFile);
+            check (notified, "OutputFrame notifies the shown-file change");
+            frame.setWaveformMarkers ({ { 0.5, 0.9f }, { 1.0, 0.3f }, { 1.5, 0.12f },
+                                        { 2.0, 0.06f }, { 2.5, 0.5f } });
+            check (frame.attackMarkCountForTest() == 4,
+                   "OutputFrame at mid level drops the weakest mark");
+            frame.setAttackLevel (0.0);
+            check (frame.attackMarkCountForTest() == 3,
+                   "OutputFrame at level 0 keeps the strongest marks only");
+            frame.setAttackLevel (1.0);
+            check (frame.attackMarkCountForTest() == 5,
+                   "OutputFrame at level 1 keeps every mark");
+            check (frame.attacksOnForTest(), "OutputFrame attacks start on");
+            wavFile.deleteFile();
+        }
+
         // v0.84.8 LyricRoll: a reusable note + syllable roll. The mapping is
         // the contract a host uses to place popovers, so it is checked on the
         // VALUES, and both views must actually paint the same notes.
