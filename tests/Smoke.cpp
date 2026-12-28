@@ -5415,6 +5415,12 @@ int main()
             frame.setAttackLabels ("Transients", "Niveau");
             check (frame.attackMarkCountForTest() == 5,
                    "OutputFrame relabels its transients switch without losing marks");
+            frame.setActionLabel ("Add to the shared sample library now");
+            frame.setBounds (0, 0, 760, 300);
+            frame.resized();
+            check (frame.actionBoundsForTest().getWidth() > 150,
+                   "OutputFrame sizes the action pill to a long localised label");
+
             wavFile.deleteFile();
         }
 

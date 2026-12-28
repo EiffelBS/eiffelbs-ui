@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.53 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.54 LANGUAGES C CXX)
+
+# v0.93.54: OutputFrame - the primary action pill is measured from its real
+# label (localised "Add to library" variants no longer ellipsise) instead of a
+# fixed 150 px slot, still capped to the available row width. Smoke seam
+# actionBoundsForTest() exposes the pill bounds.
 
 # v0.93.53: PillTabBar - each pill is sized to its own content (label + icon +
 # padding) instead of one uniform slot equal to the widest label; preferredWidth

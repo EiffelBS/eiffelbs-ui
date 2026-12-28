@@ -103,6 +103,12 @@ public:
     double attackLevel() const noexcept { return attackLevel_; }
     bool attacksOnForTest() const noexcept { return attacksOn_; }
     int attackMarkCountForTest() const noexcept { return (int) filteredAttackMarkers_.size(); }
+    /** Bounds of the primary action pill, relative to this frame (smoke seam). */
+    juce::Rectangle<int> actionBoundsForTest() const noexcept
+    {
+        return addButton.getBounds();
+    }
+
     /** The primary action's label ("Add to Takes" / "Add to Sample Library"). */
     void setActionLabel (const juce::String& text)
     {
@@ -767,13 +773,19 @@ inline void OutputFrame::applyFlow (const juce::Rectangle<int>& area, bool apply
     // the two move to their own row below, where they get the full width.
     const bool extraOnThisRow = (extra != nullptr && extraInline);
     const bool addOnThisRow = (extra == nullptr || extraInline);
+    // The action label is localised ("Ajouter à la bibliothèque" is wider
+    // than the old fixed 150 px slot): measure the pill and let it keep its
+    // whole label, capped to the row. A fixed slot ellipsised the action in
+    // French and every other long-label locale.
+    const int addWidth = juce::jmin (
+        w, juce::jmax (150, addButton.widthForLabel() + 8));
     auto actionRow = juce::Rectangle<int> (x, y, w, 26);
     placeIn (playButton, actionRow.removeFromLeft (26).withHeight (26));
     actionRow.removeFromLeft (6);
     placeIn (hand, actionRow.removeFromLeft (26).withHeight (26));
     actionRow.removeFromLeft (8);
     if (addOnThisRow)
-        placeIn (addButton, actionRow.removeFromRight (150).withHeight (26));
+        placeIn (addButton, actionRow.removeFromRight (addWidth).withHeight (26));
     if (addOnThisRow)   // keep the gap before Add; with an extra row the
         actionRow.removeFromRight (8);   // NAME ends exactly where Add ends
     if (extraOnThisRow)
@@ -794,7 +806,7 @@ inline void OutputFrame::applyFlow (const juce::Rectangle<int>& area, bool apply
         gap (6);
         auto extraRow = juce::Rectangle<int> (x, y, w,
                                               juce::jmax (28, extraHeight));
-        placeIn (addButton, extraRow.removeFromRight (150).withHeight (26));
+        placeIn (addButton, extraRow.removeFromRight (addWidth).withHeight (26));
         extraRow.removeFromRight (8);
         placeIn (*extra, extraRow);
         y += juce::jmax (28, extraHeight);
