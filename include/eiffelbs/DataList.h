@@ -288,6 +288,18 @@ public:
 
     void setRows (const std::vector<Row>& r)
     {
+        // Save the multi-selection BEFORE replacing `rows`: `visible` holds
+        // pointers into the old row vector, which the assignment below
+        // destroys. Reading them afterwards (to restore the selection) is a
+        // use-after-free - hit when a view with an empty archive replaced a
+        // list that still had a selected row.
+        if (multipleSelectionEnabled
+            && pendingSelectionIds.isEmpty()
+            && pendingSelectionPrimary.isEmpty())
+        {
+            pendingSelectionIds = selectedIds();
+            pendingSelectionPrimary = primarySelectedId();
+        }
         rows = r;
         applyProxy();
         // Painted rows cache their cell content: a full content update

@@ -2915,6 +2915,65 @@ int main()
                 dl.setMultipleSelectionEnabled (false);
                 dl.onSelectionChanged = nullptr;
             }
+
+            // View-switch rebuild: the host's onViewChanged callback replaces
+            // the rows (e.g. the Library's Missing view, whose archive may be
+            // empty). The multi-selection restore must survive that nested
+            // setRows without touching an old row pointer.
+            {
+                ebs::DataList viewList;
+                viewList.setShowSearch (false);
+                viewList.setMultipleSelectionEnabled (true);
+                viewList.setColumns ({ { 1, "Name", 140 } });
+                viewList.setRowActions ({
+                    { 1, ebs::IconButton::Shape::grip, "Drag" },
+                    { 2, ebs::IconButton::Shape::menu, "Menu" }
+                });
+                viewList.setViews ({
+                    { "All", {} },
+                    { "Missing", [] (const ebs::DataList::Row&) { return true; } }
+                });
+                ebs::DataList::Row a, b, c;
+                a.id = "a"; a.cells = { { 1, "alpha" } };
+                b.id = "b"; b.cells = { { 1, "beta" } };
+                c.id = "c"; c.cells = { { 1, "gamma" } };
+                std::vector<ebs::DataList::Row> fullRows { a, b, c };
+                for (int i = 0; i < 200; ++i)
+                {
+                    ebs::DataList::Row filler;
+                    filler.id = "f" + juce::String (i);
+                    filler.cells = { { 1, "row " + juce::String (i) } };
+                    fullRows.push_back (std::move (filler));
+                }
+                viewList.setRows (fullRows);
+                viewList.sortBy (1, false);
+                viewList.setSize (480, 180);
+                viewList.resized();
+                viewList.selectRowsByIds ({ "b", "c" }, "c");
+                int selectionEvents = 0;
+                viewList.onSelectionChanged = [&] (const juce::StringArray&,
+                                                   const juce::String&)
+                { ++selectionEvents; };
+                viewList.onViewChanged = [&] (int view)
+                {
+                    if (view == 1)
+                        viewList.setRows ({});
+                    else
+                        viewList.setRows (fullRows);
+                };
+                viewList.selectView (1);
+                if (viewList.onViewChanged != nullptr)
+                    viewList.onViewChanged (1);
+                check (viewList.visibleRowCount() == 0
+                           && viewList.selectedIds().isEmpty(),
+                       "datalist can switch to an empty host-rebuilt view");
+                viewList.selectView (0);
+                if (viewList.onViewChanged != nullptr)
+                    viewList.onViewChanged (0);
+                check (viewList.visibleRowCount() == 203
+                           && viewList.selectedIds().isEmpty(),
+                       "datalist rebuilds rows after an empty view");
+            }
         }
 
         // === v0.2.0 ColourIds ===============================================
