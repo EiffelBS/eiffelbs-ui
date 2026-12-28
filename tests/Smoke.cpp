@@ -2856,6 +2856,65 @@ int main()
             }
             else
                 check (false, "datalist action click routes to onAction");
+
+            // v0.93.55 DataList multi-selection: stable ids, active row,
+            // Ctrl toggle + Shift range through JUCE's gesture, and survival
+            // of the selection across sorting and filtering.
+            {
+                dl.setMultipleSelectionEnabled (true);
+                dl.sortBy (1, true);   // alpha, beta, delta, gamma
+                juce::StringArray lastIds;
+                juce::String lastPrimary;
+                dl.onSelectionChanged = [&] (const juce::StringArray& ids,
+                                             const juce::String& primary)
+                {
+                    lastIds = ids;
+                    lastPrimary = primary;
+                };
+                dl.selectRowsByIds ({ "t-1", "t-3" }, "t-3");
+                check (dl.selectedIds().size() == 2
+                           && dl.selectedIds().contains ("t-1")
+                           && dl.selectedIds().contains ("t-3")
+                           && dl.primarySelectedId() == "t-3",
+                       "datalist multi-selection exposes every id and its active row");
+                check (lastIds.isEmpty() && lastPrimary.isEmpty(),
+                       "datalist programmatic multi-selection is silent by default");
+                dl.selectRowWithModifiersForTest (1,
+                    juce::ModifierKeys::commandModifier);
+                check (dl.selectedIds().size() == 3
+                           && dl.selectedIds().contains ("t-2")
+                           && dl.primarySelectedId() == "t-2",
+                       "datalist Ctrl/Cmd-click adds a row and makes it active");
+                dl.selectRowWithModifiersForTest (3, juce::ModifierKeys::shiftModifier);
+                check (dl.selectedIds().size() == 4
+                           && dl.primarySelectedId() == "t-3",
+                       "datalist Shift-click extends the selection range");
+                dl.selectRowWithModifiersForTest (0,
+                    juce::ModifierKeys::commandModifier, true);
+                check (! dl.selectedIds().contains ("t-1")
+                           && dl.selectedIds().size() == 3,
+                       "datalist Ctrl/Cmd-click toggles a selected row off");
+
+                dl.selectRowsByIds ({ "t-1", "t-3" }, "t-1");
+                dl.sortBy (2, true);   // numeric order rebuilds the visible rows
+                check (dl.selectedIds().size() == 2
+                           && dl.selectedIds().contains ("t-1")
+                           && dl.selectedIds().contains ("t-3")
+                           && dl.primarySelectedId() == "t-1",
+                       "datalist sorting preserves multi-selection ids and active row");
+                dl.setSearchText ("gamma");
+                check (dl.selectedIds().size() == 1
+                           && dl.selectedIds()[0] == "t-3"
+                           && dl.primarySelectedId() == "t-3",
+                       "datalist filtering keeps only the visible selected ids");
+                dl.setSearchText ("");
+                dl.clearSelection (true);
+                check (dl.selectedIds().isEmpty()
+                           && dl.primarySelectedId().isEmpty(),
+                       "datalist clears a multi-selection");
+                dl.setMultipleSelectionEnabled (false);
+                dl.onSelectionChanged = nullptr;
+            }
         }
 
         // === v0.2.0 ColourIds ===============================================

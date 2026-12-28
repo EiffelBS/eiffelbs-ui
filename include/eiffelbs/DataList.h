@@ -333,20 +333,68 @@ public:
 
     void setMultipleSelectionEnabled (bool on)
     {
+        if (multipleSelectionEnabled == on)
+            return;
+        multipleSelectionEnabled = on;
         table.setMultipleSelectionEnabled (on);
+        // Switching back to the default single-row mode keeps the active row
+        // rather than leaving an invalid multi-row selection in the table.
+        if (! on && table.getNumSelectedRows() > 1)
+        {
+            const auto keep = primarySelectedId();
+            juce::StringArray ids;
+            if (keep.isNotEmpty())
+                ids.add (keep);
+            applySelectionByIds (ids, keep, true);
+        }
     }
 
-    /** Select by stable id. Stays silent (same as programmatic
-        ListBox selection with dontSendNotification). */
+    bool isMultipleSelectionEnabled() const noexcept
+    {
+        return multipleSelectionEnabled;
+    }
+
+    /** Select by stable id. With multi-selection enabled this is the
+        single-select programmatic door: it collapses the selection to `id`.
+        An absent id clears the selection. */
     void selectRowById (const juce::String& id, bool ensureVisible = false)
     {
         for (int i = 0; i < (int) visible.size(); ++i)
             if (visible[(size_t) i]->id == id)
             {
-                table.selectRow (i, false, ensureVisible);
+                if (multipleSelectionEnabled)
+                {
+                    juce::StringArray ids;
+                    ids.add (id);
+                    applySelectionByIds (ids, id, true);
+                }
+                else
+                {
+                    table.selectRow (i, false, ensureVisible);
+                }
                 return;
             }
         table.deselectAllRows();
+    }
+
+    /** Programmatically select rows by stable id (the multi-selection
+        door). Ids that are not currently visible are ignored. `primaryId`
+        becomes the active row; when it is empty or not selected, the first
+        selected id is used. With notify=false this stays silent, which is
+        what hosts want when they restore a selection after rebuilding rows. */
+    void selectRowsByIds (const juce::StringArray& ids,
+                          const juce::String& primaryId = juce::String(),
+                          bool notify = false)
+    {
+        applySelectionByIds (ids, primaryId, notify);
+    }
+
+    /** Clear every selected row; notify=true reports the empty selection to
+        onSelectionChanged (onSelection is not called for an empty selection,
+        matching its historical single-row behaviour). */
+    void clearSelection (bool notify = false)
+    {
+        applySelectionByIds (juce::StringArray(), juce::String(), notify);
     }
 
     /** Stable id of the row at a SOURCE index (pre-proxy position in the
@@ -398,11 +446,36 @@ public:
         return visibleRowId (visibleIndex);
     }
 
+    /** Every selected row's stable id, in visible-row order. */
+    juce::StringArray selectedIds() const
+    {
+        juce::StringArray ids;
+        for (int i = 0; i < table.getNumSelectedRows(); ++i)
+        {
+            const int r = table.getSelectedRow (i);
+            if (r >= 0 && r < (int) visible.size())
+                ids.addIfNotAlreadyThere (visible[(size_t) r]->id);
+        }
+        return ids;
+    }
+
+    /** The active row: the one the last gesture selected (Ctrl-click) or the
+        anchor of a Shift range. Falls back to the first selected row only when
+        the table reports no last row (e.g. after a programmatic restore). */
+    juce::String primarySelectedId() const
+    {
+        const int r = table.getLastRowSelected();
+        if (r >= 0 && r < (int) visible.size())
+            return visible[(size_t) r]->id;
+        return {};
+    }
+
+    /** Backwards-compatible name for the active row. In the default single-
+        selection mode it is the same value as before; multi-selection hosts
+        should normally use selectedIds() + primarySelectedId(). */
     juce::String selectedId() const
     {
-        const int r = table.getSelectedRow();
-        return (r >= 0 && r < (int) visible.size()) ? visible[(size_t) r]->id
-                                                    : juce::String();
+        return primarySelectedId();
     }
 
     // === State accessors (hosts persist sort/view/search) =====================
@@ -421,6 +494,11 @@ public:
     // === Host callbacks =======================================================
 
     std::function<void (const juce::String& rowId)> onSelection;
+    /** Multi-selection host callback: every selected stable id + the active
+        row (empty when nothing is selected). Fires for user gestures and for
+        programmatic selectRowsByIds/clearSelection calls made with notify. */
+    std::function<void (const juce::StringArray& rowIds,
+                        const juce::String& primaryId)> onSelectionChanged;
     std::function<void (const juce::String& rowId)> onDoubleClick;
     std::function<void (const juce::String& rowId, int actionId)> onAction;
     std::function<void (int columnId, bool forwards)> onSortChanged;
@@ -538,7 +616,7 @@ public:
     }
     void sortBy (int columnId, bool forwards)
     {
-        pendingSelectedId = selectedId();
+        rememberSelectionForProxyRebuild();
         table.getHeader().setSortColumnId (columnId, forwards);
         // setSortColumnId notifies asynchronously (tableSortOrderChanged ->
         // sortOrderChanged -> applyProxy); mirror it NOW so headless and
@@ -565,6 +643,26 @@ private:
 
     void applyProxy()
     {
+        // Multi-selection is identity-based: remember the selected ids and
+        // the active id before the visible row vector is rebuilt. Search,
+        // view filters and sorting must never move a selection to whatever
+        // row happens to occupy the old index.
+        juce::StringArray keepIds;
+        juce::String keepPrimary;
+        if (multipleSelectionEnabled)
+        {
+            if (! pendingSelectionIds.isEmpty()
+                || pendingSelectionPrimary.isNotEmpty())
+            {
+                keepIds = pendingSelectionIds;
+                keepPrimary = pendingSelectionPrimary;
+            }
+            else
+            {
+                keepIds = selectedIds();
+                keepPrimary = primarySelectedId();
+            }
+        }
         visible.clear();
         const juce::String query = searchBox.getText().trim().toLowerCase();
         for (auto& r : rows)
@@ -604,7 +702,23 @@ private:
                     if (cmp == 0)
                         cmp = a->id.compareIgnoreCase (b->id);
                     return fwd ? (cmp < 0) : (cmp > 0);
-                });
+            });
+        }
+        if (multipleSelectionEnabled)
+        {
+            pendingSelectionIds.clear();
+            pendingSelectionPrimary.clear();
+            pendingSelectedId.clear();
+            selectionCallbackSuppressed = true;
+            table.updateContent();
+            selectionCallbackSuppressed = false;
+            applySelectionByIds (keepIds, keepPrimary, false);
+            // Filtering can remove a selected row; rebuilding rows with the
+            // same ids must not spam the host with a selection event.
+            if (selectedIds() != keepIds || primarySelectedId() != keepPrimary)
+                notifySelectionChanged();
+            refreshGripOverlays();
+            return;
         }
         // Restore the selection on the same id when it is still visible.
         const juce::String keep = pendingSelectedId.isNotEmpty()
@@ -649,6 +763,83 @@ private:
                 table.selectRow (i, false, false);
                 return;
             }
+    }
+
+    int visibleIndexOf (const juce::String& id) const
+    {
+        for (int i = 0; i < (int) visible.size(); ++i)
+            if (visible[(size_t) i]->id == id)
+                return i;
+        return -1;
+    }
+
+    void rememberSelectionForProxyRebuild()
+    {
+        if (multipleSelectionEnabled)
+        {
+            pendingSelectionIds = selectedIds();
+            pendingSelectionPrimary = primarySelectedId();
+        }
+        else
+        {
+            pendingSelectedId = selectedId();
+        }
+    }
+
+    void notifySelectionChanged()
+    {
+        if (selectionCallbackSuppressed)
+            return;
+        const auto ids = selectedIds();
+        const auto primary = primarySelectedId();
+        if (onSelectionChanged != nullptr)
+            onSelectionChanged (ids, primary);
+        // Legacy callback: same contract as before. It is not called when
+        // the selection is empty; multi-selection hosts use the pair above.
+        if (onSelection != nullptr && primary.isNotEmpty())
+            onSelection (primary);
+    }
+
+    void applySelectionByIds (const juce::StringArray& ids,
+                              const juce::String& requestedPrimary,
+                              bool notify)
+    {
+        juce::StringArray wanted;
+        for (const auto& id : ids)
+            if (! wanted.contains (id) && visibleIndexOf (id) >= 0)
+                wanted.add (id);
+        auto primary = requestedPrimary;
+        if (primary.isEmpty() || ! wanted.contains (primary))
+            primary = wanted.isEmpty() ? juce::String() : wanted[0];
+        if (! multipleSelectionEnabled && wanted.size() > 1)
+        {
+            wanted.clear();
+            if (primary.isNotEmpty())
+                wanted.add (primary);
+        }
+
+        const bool wasSuppressed = selectionCallbackSuppressed;
+        selectionCallbackSuppressed = true;
+        table.setSelectedRows (juce::SparseSet<int>(), juce::dontSendNotification);
+        // Add every non-primary row first and the primary last: JUCE's
+        // lastRowSelected is the Shift anchor and the active row the host
+        // highlights as current.
+        for (const auto& id : wanted)
+            if (id != primary)
+            {
+                const int index = visibleIndexOf (id);
+                if (index >= 0)
+                    table.selectRow (index, true, false);
+            }
+        if (primary.isNotEmpty())
+        {
+            const int index = visibleIndexOf (primary);
+            if (index >= 0)
+                table.selectRow (index, true, false);
+        }
+        selectionCallbackSuppressed = wasSuppressed;
+        if (notify)
+            notifySelectionChanged();
     }
 
     // --- TableListBoxModel ---
@@ -806,7 +997,15 @@ private:
         const juce::String rowId = visible[(size_t) rowNumber]->id;
         if (e.mods.isRightButtonDown() && onRightClick != nullptr)
         {
-            table.selectRow (rowNumber, false, false);
+            if (multipleSelectionEnabled)
+            {
+                // Standard context-menu rule: a right-click inside the
+                // selection keeps it; one on another row selects that row.
+                if (! table.isRowSelected (rowNumber))
+                    table.selectRow (rowNumber, false, true);
+            }
+            else
+                table.selectRow (rowNumber, false, false);
             onRightClick (rowId, e.getEventRelativeTo (this).getPosition());
             return;
         }
@@ -835,7 +1034,12 @@ private:
                 onAction (rowId, actions[(size_t) slot].actionId);
             return;
         }
-        table.selectRowsBasedOnModifierKeys (rowNumber, e.mods, false);
+        // JUCE's RowComponent has already applied the modifier gesture
+        // (Ctrl toggle, Shift range) before calling cellClicked. Applying it
+        // a second time here would flip a Ctrl-click back off and break
+        // multi-selection, so the historical extra call stays single-mode.
+        if (! multipleSelectionEnabled)
+            table.selectRowsBasedOnModifierKeys (rowNumber, e.mods, false);
     }
 
     void cellDoubleClicked (int rowNumber, int /*columnId*/,
@@ -849,14 +1053,23 @@ private:
     void selectedRowsChanged (int lastRowSelected) override
     {
         pendingSelectedId.clear();
-        if (onSelection != nullptr && lastRowSelected >= 0
-            && lastRowSelected < (int) visible.size())
-            onSelection (visible[(size_t) lastRowSelected]->id);
+        pendingSelectionIds.clear();
+        pendingSelectionPrimary.clear();
+        if (selectionCallbackSuppressed)
+            return;
+        const juce::String primary = (lastRowSelected >= 0
+                                         && lastRowSelected < (int) visible.size())
+            ? visible[(size_t) lastRowSelected]->id
+            : primarySelectedId();
+        if (onSelectionChanged != nullptr)
+            onSelectionChanged (selectedIds(), primary);
+        if (onSelection != nullptr && primary.isNotEmpty())
+            onSelection (primary);
     }
 
     void sortOrderChanged (int newSortColumnId, bool isForwards) override
     {
-        pendingSelectedId = selectedId();
+        rememberSelectionForProxyRebuild();
         applyProxy();
         if (onSortChanged != nullptr)
             onSortChanged (newSortColumnId, isForwards);
@@ -980,6 +1193,15 @@ public:
     {
         return table.getCellPosition (actionColumnId, visibleRow, false);
     }
+    /** Drive JUCE's own modifier-click gesture (Ctrl toggle, Shift range) so
+        the headless smoke test exercises the same selection path as a real
+        row mouse click. */
+    void selectRowWithModifiersForTest (int visibleRow, int modifierFlags,
+                                        bool isMouseUp = false)
+    {
+        table.selectRowsBasedOnModifierKeys (
+            visibleRow, juce::ModifierKeys (modifierFlags), isMouseUp);
+    }
 
 private:
     // === Members ===
@@ -992,7 +1214,11 @@ private:
     std::vector<const Row*> visible;
     int activeView = 0;
     bool showSearch = true, showViews = true;
+    bool multipleSelectionEnabled = false;
+    bool selectionCallbackSuppressed = false;
     juce::String pendingSelectedId; // selection kept across re-sorts
+    juce::StringArray pendingSelectionIds;
+    juce::String pendingSelectionPrimary;
     // Grip-drag arming (mouse-down slot -> mouse-move past dead zone).
     bool gripDragArmed = false;
     int gripDragArmedRow = -1, gripDragArmedSlot = -1;

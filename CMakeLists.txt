@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.54 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.55 LANGUAGES C CXX)
+
+# v0.93.55: DataList multi-selection - hosts can opt into JUCE Ctrl/Shift
+# selection; stable selectedIds()/primarySelectedId(), a full
+# onSelectionChanged(ids, primary) callback, and programmatic
+# selectRowsByIds()/clearSelection() keep the selection by id across sorting
+# and filtering. Default single-selection behaviour is unchanged.
 
 # v0.93.54: OutputFrame - the primary action pill is measured from its real
 # label (localised "Add to library" variants no longer ellipsise) instead of a
