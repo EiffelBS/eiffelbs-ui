@@ -1972,6 +1972,27 @@ int main()
                 bar.paintEntireComponent (g, true);
             }
             check (inkPixels (img) > 0, "a pill tab bar paints");
+
+            // Pills size to their OWN content, never to the longest label.
+            {
+                ebs::PillTabBar compact;
+                compact.setTabs ({ "A", "A much longer label" });
+                compact.setSize (compact.preferredWidth(), 28);
+                const int shortW = compact.tabWidthForTest (0);
+                const int longW = compact.tabWidthForTest (1);
+                check (longW > shortW && shortW > 0,
+                       "pill tab bar sizes each pill from its own label");
+                check (compact.preferredWidth() == shortW + longW + 8,
+                       "the pill tab bar width is the sum of its pills + track padding");
+                check (compact.tabAtForTest (4 + shortW / 2) == 0
+                           && compact.tabAtForTest (4 + shortW + longW / 2) == 1,
+                       "hit testing follows the per-pill widths");
+                const int beforeIcons = compact.preferredWidth();
+                compact.onTabIcon = [] (int) -> std::optional<ebs::IconButton::Shape>
+                { return ebs::IconButton::Shape::star; };
+                check (compact.preferredWidth() == beforeIcons + 40,
+                       "each pill adds its own icon slot when it shows a glyph");
+            }
         }
 
         // PILL TAB SWITCH: a click on a pill reports the switched index to

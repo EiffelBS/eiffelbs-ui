@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.52 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.53 LANGUAGES C CXX)
+
+# v0.93.53: PillTabBar - each pill is sized to its own content (label + icon +
+# padding) instead of one uniform slot equal to the widest label; preferredWidth
+# sums the real pill widths, tabBounds(i) exposes one pill's rectangle for hosts
+# that scroll the active pill into view.
 
 # v0.93.50: ebs::Sidebar::Edge::Bottom - a dock band: the rail runs along the
 # top of the content, the size is a height (setHeights / setSidebarHeight /

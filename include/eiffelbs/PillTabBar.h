@@ -9,7 +9,9 @@
 // paints, measures and reports taps (author request 2026-10-26).
 //
 // The geometry is the one the switch already established: a rounded bgPanel
-// track, one uniform slot per tab, the active slot as an accent-tinted pill.
+// track with the active slot as an accent-tinted pill. Each pill is sized to
+// its OWN content (icon + label + padding): a short label no longer reserves
+// the empty width of the longest tab in the strip.
 
 #pragma once
 
@@ -56,6 +58,13 @@ public:
     int activeIndex() const noexcept { return active; }
     int tabCount() const noexcept { return tabLabels.size(); }
 
+    /** Bounds of one pill in the bar's own coordinates. Hosts that scroll the
+        active pill into view use this now that slots differ in width. */
+    juce::Rectangle<int> tabBounds (int index) const
+    {
+        return tabRect (index).getSmallestIntegerContainer();
+    }
+
     /** Programmatic selection (the host's guard may refuse: it answers by
         calling this with the index it really shows). */
     void setActiveIndex (int index, bool notify = false)
@@ -70,11 +79,14 @@ public:
             onTabSelected (active);
     }
 
-    /** Width the strip asks for: every slot measured at the same font. */
+    /** Width the strip asks for: each pill measured from its own label
+        (and its icon, when the glyph provider gives that tab one). */
     int preferredWidth() const
     {
-        return juce::roundToInt (slotWidth()) * juce::jmax (1, tabCount())
-             + 2 * kPad;
+        int total = 2 * kPad;
+        for (int i = 0; i < tabCount(); ++i)
+            total += juce::roundToInt (tabWidth (i));
+        return total;
     }
 
     void paint (juce::Graphics& g) override
@@ -86,16 +98,13 @@ public:
         g.setColour (text().withAlpha (0.18f));
         g.drawRoundedRectangle (area, radius, 1.0f);
 
-        const float slot = slotWidth();
-
-        // The ACTIVE pill slides between slots (eased): the eye follows ONE
+        // The ACTIVE pill slides between the tabs' real rectangles (eased,
+        // travelling and resizing with the two labels): the eye follows ONE
         // object moving, instead of a pill blinking out and another appearing
         // (author request 2026-10-26).
         if (tabCount() > 0)
         {
-            const auto pill = juce::Rectangle<float> (
-                (float) kPad + slot * pillPos, 2.0f, slot,
-                (float) getHeight() - 4.0f);
+            const auto pill = pillRectForPosition (pillPos);
             g.setColour (accent().withAlpha (0.18f));
             g.fillRoundedRectangle (pill, radius - 2.0f);
             g.setColour (accent());
@@ -104,9 +113,7 @@ public:
 
         for (int i = 0; i < tabCount(); ++i)
         {
-            const auto r = juce::Rectangle<float> (
-                (float) kPad + slot * (float) i, 2.0f, slot,
-                (float) getHeight() - 4.0f);
+            const auto r = tabRect (i);
             const bool on = i == active;
 
             auto textArea = r.reduced (8.0f, 0.0f);
@@ -160,6 +167,11 @@ public:
         it so a headless test never depends on wall-clock timers. */
     void stepAnimationForTest (double dt) { advanceAnimation (dt); }
     float pillPositionForTest() const { return pillPos; }
+    int tabWidthForTest (int index) const
+    {
+        return index >= 0 && index < tabCount()
+            ? juce::roundToInt (tabWidth (index)) : 0;
+    }
 
 private:
     static constexpr int kPad = 4;
@@ -200,29 +212,66 @@ private:
         advanceAnimation (1.0 / 60.0);
     }
 
-    float slotWidth() const
+    /** Content width of one pill: its own label, its own icon slot when the
+        provider yields a glyph, plus the painted allowance (16 reduced slot +
+        8 of air). A tab without a glyph does not reserve the icon width. */
+    float tabWidth (int index) const
     {
-        int widest = 0;
-        for (const auto& label : tabLabels)
-        {
-            // Painted allowance: 16 (the reduced slot) + 20 (16 glyph +
-            // 4 gap, when an icon is shown) + 8 of air. Counting the icon
-            // as 16 left the widest label 4 px short - ellipsised.
-            const int icons = onTabIcon != nullptr ? 20 : 0;
-            widest = juce::jmax (widest,
-                                 (int) juce::GlyphArrangement::getStringWidth (
-                                     fontHint(), label) + icons + 24);
-        }
-        return (float) widest;
+        if (index < 0 || index >= tabLabels.size())
+            return 0.0f;
+        const bool hasGlyph = onTabIcon != nullptr
+                           && onTabIcon (index).has_value();
+        const int icons = hasGlyph ? 20 : 0;
+        return (float) ((int) juce::GlyphArrangement::getStringWidth (
+                            fontHint(), tabLabels[index]) + icons + 24);
+    }
+
+    float tabLeft (int index) const
+    {
+        float left = (float) kPad;
+        for (int i = 0; i < index && i < tabCount(); ++i)
+            left += tabWidth (i);
+        return left;
+    }
+
+    juce::Rectangle<float> tabRect (int index) const
+    {
+        return { tabLeft (index), 2.0f, tabWidth (index),
+                 (float) getHeight() - 4.0f };
+    }
+
+    /** Active-pill rectangle for a (possibly fractional) tab index: the slide
+        interpolates both the position and the width between the two tabs'
+        own rectangles. */
+    juce::Rectangle<float> pillRectForPosition (float position) const
+    {
+        if (tabCount() <= 0)
+            return {};
+        const float clamped = juce::jlimit (
+            0.0f, (float) (tabCount() - 1), position);
+        const int from = (int) std::floor (clamped);
+        const int to = juce::jmin (from + 1, tabCount() - 1);
+        const float t = clamped - (float) from;
+        const auto a = tabRect (from);
+        const auto b = tabRect (to);
+        return { a.getX() + (b.getX() - a.getX()) * t, a.getY(),
+                 a.getWidth() + (b.getWidth() - a.getWidth()) * t,
+                 a.getHeight() };
     }
 
     int tabAt (int x) const
     {
-        const float slot = slotWidth();
-        if (slot <= 0.0f)
+        if (tabCount() <= 0)
             return -1;
-        const int i = (int) std::floor ((float) (x - kPad) / slot);
-        return juce::jlimit (0, juce::jmax (0, tabCount() - 1), i);
+        float left = (float) kPad;
+        for (int i = 0; i < tabCount(); ++i)
+        {
+            const float width = tabWidth (i);
+            if ((float) x < left + width)
+                return i;
+            left += width;
+        }
+        return tabCount() - 1;
     }
 
     juce::StringArray tabLabels;
