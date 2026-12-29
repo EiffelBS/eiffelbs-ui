@@ -46,7 +46,9 @@ using ebs::panelBorder;
 using ebs::textDim;
 
 class DataList : public juce::Component,
-                 private juce::TableListBoxModel
+                 private juce::TableListBoxModel,
+                 public juce::DragAndDropTarget,
+                 private juce::Timer
 {
 public:
     // === Data =============================================================
@@ -336,10 +338,26 @@ public:
                                      IconButton::Shape declared)>
         actionShapeOverride;
 
+    /** Optional "current" row marker (the playing take, the active song...).
+        Such a row keeps its normal look plus an accent left bar and tint, so
+        it stays readable on top of a selection. Read at paint time, so the
+        host only has to repaint() when the current row changes. */
+    std::function<bool (const juce::String& rowId)> rowHighlighted;
+
     // === Toolbar visibility ===============================================
 
     void setShowSearch (bool on) { showSearch = on; resized(); }
     void setShowViews (bool on)  { showViews = on; resized(); }
+
+    /** Shown centred in the empty row area while the list has no visible
+        rows. The host supplies user-facing text (already localized). */
+    void setEmptyText (const juce::String& text)
+    {
+        if (emptyText == text)
+            return;
+        emptyText = text;
+        repaint();
+    }
 
     // === Selection ==========================================================
 
@@ -532,6 +550,88 @@ public:
         nothing rather than silently narrowing to the first row - which is
         the one behaviour a host cannot guess from this signature. */
     std::function<juce::var (const juce::String& rowId)> rowDragSourceDescription;
+
+    /** Multi-row-capable drag source. When set it handles EVERY row drag,
+        single or not, and receives the dragged rows' stable ids in visible
+        order (without duplicates); rowDragSourceDescription is then unused.
+        This is the door for a multi-selection dragged as one payload. */
+    std::function<juce::var (const juce::StringArray& rowIds)>
+        rowsDragSourceDescription;
+
+    // === Drop target (opt-in) ==============================================
+    // The list accepts internal drags when rowsDropped is set (and, when
+    // dragSourceAccepted is set, only those its host accepts). While a drag
+    // hovers it paints an accent insertion line between rows, scrolls the
+    // viewport when the pointer rests in the top/bottom edge zone, and hands
+    // the host the insertion SLOT (0..visibleRowCount, measured in the
+    // CURRENT visible order) on drop. The host owns the model change; the
+    // list owns only the gesture chrome, so one implementation serves
+    // cross-list drops and same-list reordering alike.
+
+    /** Acceptance predicate for the opt-in drop target (null = accept any
+        drag whenever rowsDropped is set). */
+    std::function<bool (const juce::DragAndDropTarget::SourceDetails& details)>
+        dragSourceAccepted;
+
+    /** Drop handler. insertionIndex is computed from the drop point in the
+        visible row order BEFORE the host changes its model: 0 = before the
+        first row, visibleRowCount = after the last. */
+    std::function<void (const juce::DragAndDropTarget::SourceDetails& details,
+                        int insertionIndex)> rowsDropped;
+
+    bool isInterestedInDragSource (const SourceDetails& details) override
+    {
+        if (rowsDropped == nullptr)
+            return false;
+        return dragSourceAccepted != nullptr ? dragSourceAccepted (details) : true;
+    }
+
+    /** Hide the drag image while over the list: the insertion line says
+        where the drop lands, and the floating snapshot would cover rows. */
+    bool shouldDrawDragImageWhenOver() override { return false; }
+
+    void itemDragEnter (const SourceDetails& details) override
+    {
+        dropActive = true;
+        lastDropPoint = details.localPosition;
+        updateDropIndicator();
+    }
+
+    void itemDragMove (const SourceDetails& details) override
+    {
+        lastDropPoint = details.localPosition;
+        updateDropIndicator();
+    }
+
+    void itemDragExit (const SourceDetails&) override { clearDropState(); }
+
+    void itemDropped (const SourceDetails& details) override
+    {
+        const int insertionIndex = dropInsertionIndexForPoint (details.localPosition);
+        clearDropState();
+        if (insertionIndex >= 0 && rowsDropped != nullptr)
+            rowsDropped (details, insertionIndex);
+    }
+
+    /** Insertion slot for a point in DataList coordinates (-1 when the point
+        is outside the table: over the toolbar is not a row position). */
+    int dropInsertionIndexForPoint (juce::Point<int> pointInDataList) const
+    {
+        if (! table.getBounds().contains (pointInDataList - table.getPosition()))
+            return -1;
+        auto* vp = table.getViewport();
+        if (vp == nullptr || table.getRowHeight() <= 0)
+            return 0;
+        const int count = (int) visible.size();
+        if (count == 0)
+            return 0;
+        const auto vpPoint = vp->getLocalPoint (this, pointInDataList);
+        const int contentY = vpPoint.y + vp->getViewPositionY();
+        if (contentY <= 0)
+            return 0;
+        const int rowH = table.getRowHeight();
+        return juce::jlimit (0, count, (contentY + rowH / 2) / rowH);
+    }
 
     /** Full refresh (e.g. progress ticks): re-runs the proxy + repaints. */
     void refresh() { applyProxy(); }
@@ -862,7 +962,52 @@ private:
                              bool rowIsSelected) override
     {
         g.fillAll (rowIsSelected ? accentSoft() : bgPanel());
-        juce::ignoreUnused (rowNumber, w, h);
+        const bool highlighted = rowHighlighted != nullptr
+            && rowNumber >= 0 && rowNumber < (int) visible.size()
+            && rowHighlighted (visible[(size_t) rowNumber]->id);
+        if (highlighted)
+        {
+            g.setColour (accent().withAlpha (0.16f));
+            g.fillRect (0, 0, w, h);
+            g.setColour (accent());
+            g.fillRect (0, 0, 3, h);
+        }
+    }
+
+    /** Empty-state sentence + the drop insertion line, painted above the
+        rows (the indicator must stay visible over selected/dragged rows). */
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        auto* vp = table.getViewport();
+        if (vp == nullptr)
+            return;
+        const auto area = getLocalArea (vp, vp->getLocalBounds());
+        if (area.isEmpty())
+            return;
+        if (visible.empty() && emptyText.isNotEmpty())
+        {
+            g.setColour (textDim());
+            g.setFont (scaled (ebs::fontHint()));
+            g.drawFittedText (emptyText, area.reduced (10, 8),
+                              juce::Justification::centred, 4);
+        }
+        if (dropIndicator >= 0 && rowsDropped != nullptr)
+        {
+            const int count = (int) visible.size();
+            int y = area.getY();
+            if (count > 0)
+            {
+                const int idx = juce::jlimit (0, count, dropIndicator);
+                const auto row = idx < count
+                    ? table.getRowPosition (idx, true)
+                    : table.getRowPosition (count - 1, true);
+                y = (idx < count ? row.getY() : row.getBottom())
+                    + table.getY() - 1;
+            }
+            y = juce::jlimit (area.getY(), area.getBottom() - 2, y);
+            g.setColour (accent());
+            g.fillRect (area.getX(), y, area.getWidth(), 2);
+        }
     }
 
     void paintCell (juce::Graphics& g, int rowNumber, int columnId,
@@ -961,12 +1106,7 @@ private:
                                            false, 10.0f));
     }
 
-    /** Row drag, by JUCE's own route (see rowDragSourceDescription).
-        One contiguous block = one row: juce::SparseSet has no iterators, it
-        is a list of ranges, so the row is the START of the first range. The
-        `rows.size() != 1` guard above has already refused any multi-row drag
-        whose payload the host could not represent. */
-    /** Row drag.
+    /** Row drag, by JUCE's own route.
 
         juce::TableListBox's RowComp inherits
         ComponentWithListRowMouseBehaviours (juce_ListBox.cpp), which is what
@@ -976,16 +1116,26 @@ private:
         the supported route: it keeps JUCE's threshold, its row selection
         rules and its drag image.
 
-        One contiguous block = one row: juce::SparseSet has no iterators, it
-        is a list of ranges, so the row is the START of the first range. */
+        JUCE passes every selected row (the SparseSet is a list of ranges, so
+        ids are read through operator[]). rowsDragSourceDescription receives
+        the whole set; the historical single-row callback only answers a
+        one-row drag. */
     juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override
     {
-        if (rowDragSourceDescription == nullptr || rows.size() != 1)
+        juce::StringArray ids;
+        for (int i = 0; i < rows.size(); ++i)
+        {
+            const int row = rows[i];
+            if (row >= 0 && row < (int) visible.size())
+                ids.addIfNotAlreadyThere (visible[(size_t) row]->id);
+        }
+        if (ids.isEmpty())
             return {};
-        const int row = rows.getRange (0).getStart();
-        if (row < 0 || row >= (int) visible.size())
-            return {};
-        return rowDragSourceDescription (visible[(size_t) row]->id);
+        if (rowsDragSourceDescription != nullptr)
+            return rowsDragSourceDescription (ids);
+        if (rowDragSourceDescription != nullptr && ids.size() == 1)
+            return rowDragSourceDescription (ids[0]);
+        return {};
     }
 
     juce::Component* refreshComponentForCell (int rowNumber, int columnId,
@@ -1214,9 +1364,114 @@ public:
         table.selectRowsBasedOnModifierKeys (
             visibleRow, juce::ModifierKeys (modifierFlags), isMouseUp);
     }
+    int dropIndicatorIndexForTest() const noexcept { return dropIndicator; }
+    bool dropActiveForTest() const noexcept { return dropActive; }
+    juce::Viewport* viewportForTest() noexcept { return table.getViewport(); }
+    void dropAutoScrollTickForTest() { timerCallback(); }
 
 private:
+    /** Recompute the insertion line for the last drag point and arm or disarm
+        the edge auto-scroll timer. */
+    void updateDropIndicator()
+    {
+        const int index = dropInsertionIndexForPoint (lastDropPoint);
+        if (index != dropIndicator)
+        {
+            dropIndicator = index;
+            repaint();
+        }
+        updateDropAutoScroll();
+    }
+
+    /** Start the timer only while the pointer rests in a viewport edge zone
+        AND there is room to scroll that way. */
+    void updateDropAutoScroll()
+    {
+        bool wanted = false;
+        if (dropActive)
+        {
+            if (auto* vp = table.getViewport())
+            {
+                const auto p = vp->getLocalPoint (this, lastDropPoint);
+                if (vp->getLocalBounds().contains (p)
+                    && vp->getViewedComponent() != nullptr)
+                {
+                    const int maxY = juce::jmax (
+                        0, vp->getViewedComponent()->getHeight() - vp->getHeight());
+                    const int y = vp->getViewPositionY();
+                    if (p.y < dropAutoScrollEdge)
+                        wanted = y > 0;
+                    else if (p.y > vp->getHeight() - dropAutoScrollEdge)
+                        wanted = y < maxY;
+                }
+            }
+        }
+        if (wanted) { if (! isTimerRunning()) startTimer (50); }
+        else if (isTimerRunning()) stopTimer();
+    }
+
+    void clearDropState()
+    {
+        dropActive = false;
+        stopTimer();
+        lastDropPoint = {};
+        if (dropIndicator != -1)
+        {
+            dropIndicator = -1;
+            repaint();
+        }
+    }
+
+    /** Timer: a pointer held still in the edge zone still scrolls (JUCE only
+        sends drag moves on mouse motion, so the list has to drive this). */
+    void timerCallback() override
+    {
+        if (! dropActive)
+        {
+            stopTimer();
+            return;
+        }
+        auto* vp = table.getViewport();
+        auto* viewed = vp != nullptr ? vp->getViewedComponent() : nullptr;
+        if (vp == nullptr || viewed == nullptr)
+        {
+            stopTimer();
+            return;
+        }
+        const auto p = vp->getLocalPoint (this, lastDropPoint);
+        int delta = 0;
+        if (vp->getLocalBounds().contains (p))
+        {
+            if (p.y < dropAutoScrollEdge)
+                delta = -dropAutoScrollStep;
+            else if (p.y > vp->getHeight() - dropAutoScrollEdge)
+                delta = dropAutoScrollStep;
+        }
+        if (delta == 0)
+        {
+            stopTimer();
+            return;
+        }
+        const int maxY = juce::jmax (0, viewed->getHeight() - vp->getHeight());
+        const int oldY = vp->getViewPositionY();
+        const int newY = juce::jlimit (0, maxY, oldY + delta);
+        if (newY == oldY)
+        {
+            stopTimer();
+            return;
+        }
+        vp->setViewPosition (vp->getViewPositionX(), newY);
+        updateDropIndicator();
+    }
+
     // === Members ===
+
+    static constexpr int dropAutoScrollEdge = 24;
+    static constexpr int dropAutoScrollStep = 18;
+    bool dropActive = false;
+    int dropIndicator = -1;
+    juce::Point<int> lastDropPoint;
+    juce::String emptyText;
 
     std::vector<Column> columns;
     std::vector<View> views;

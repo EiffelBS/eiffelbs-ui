@@ -2974,6 +2974,154 @@ int main()
                            && viewList.selectedIds().isEmpty(),
                        "datalist rebuilds rows after an empty view");
             }
+
+            // v0.93.57 DataList multi-row drag + opt-in drop target: a
+            // multi-selection travels as one payload, the hover paints an
+            // insertion line at the row boundary under the pointer, the
+            // edge zone auto-scrolls, and the drop reports the insertion
+            // slot in the CURRENT visible order before the host edits.
+            {
+                auto makeRows = [] (int count)
+                {
+                    std::vector<ebs::DataList::Row> out;
+                    for (int i = 0; i < count; ++i)
+                    {
+                        ebs::DataList::Row r;
+                        r.id = "r" + juce::String (i);
+                        r.cells = { { 1, "row " + juce::String (i) } };
+                        out.push_back (r);
+                    }
+                    return out;
+                };
+
+                ebs::DataList src;
+                src.setShowViews (false);
+                src.setColumns ({ { 1, "Name", 180 } });
+                src.setMultipleSelectionEnabled (true);
+                src.setRows (makeRows (12));
+                src.setSize (400, 200);
+                juce::StringArray dragged;
+                src.rowsDragSourceDescription =
+                    [&] (const juce::StringArray& ids) -> juce::var
+                    {
+                        dragged = ids;
+                        juce::Array<juce::var> out;
+                        for (const auto& id : ids)
+                            out.add (id);
+                        return out;
+                    };
+                src.selectRowsByIds ({ "r1", "r3" }, "r3");
+                juce::SparseSet<int> block;
+                block.addRange ({ 1, 2 });
+                block.addRange ({ 3, 4 });
+                const juce::var payload =
+                    src.modelForTest()->getDragSourceDescription (block);
+                check (dragged.size() == 2 && dragged.contains ("r1")
+                           && dragged.contains ("r3") && payload.isArray(),
+                       "datalist multi-row drag hands every selected id to the host");
+                juce::SparseSet<int> single;
+                single.addRange ({ 0, 1 });
+                src.modelForTest()->getDragSourceDescription (single);
+                check (dragged.size() == 1 && dragged[0] == "r0",
+                       "datalist multi-row callback also answers a single-row drag");
+
+                ebs::DataList dst;
+                dst.setColumns ({ { 1, "Name", 180 } });
+                dst.setRows (makeRows (12));
+                dst.setSize (400, 160);
+                int droppedIndex = -1;
+                juce::String droppedId;
+                dst.dragSourceAccepted =
+                    [&] (const juce::DragAndDropTarget::SourceDetails& d)
+                    { return d.description.isArray(); };
+                dst.rowsDropped =
+                    [&] (const juce::DragAndDropTarget::SourceDetails& d, int index)
+                    {
+                        droppedIndex = index;
+                        droppedId = d.description[0].toString();
+                    };
+                const juce::DragAndDropTarget::SourceDetails accepted {
+                    payload, &src, { 10, 10 } };
+                check (dst.isInterestedInDragSource (accepted),
+                       "datalist drop target accepts an allowed payload");
+                const juce::DragAndDropTarget::SourceDetails refused {
+                    juce::var ("nope"), &src, { 10, 10 } };
+                check (! dst.isInterestedInDragSource (refused),
+                       "datalist drop target refuses a payload its host rejects");
+
+                auto* vp = dst.viewportForTest();
+                check (vp != nullptr, "datalist exposes its viewport to the harness");
+                if (vp != nullptr && vp->getViewedComponent() != nullptr)
+                {
+                    const auto vpTop = dst.getLocalPoint (vp, juce::Point<int> (0, 0));
+                    const int rowH = vp->getViewedComponent()->getHeight() / 12;
+                    check (rowH > 1
+                               && dst.dropInsertionIndexForPoint (
+                                      vpTop + juce::Point<int> (5, rowH / 2 + 1)) == 1
+                               && dst.dropInsertionIndexForPoint (
+                                      vpTop + juce::Point<int> (5, 2 * rowH + rowH / 2 - 1)) == 2,
+                           "datalist insertion slot follows the row midpoint under the pointer");
+                    check (dst.dropInsertionIndexForPoint ({ 5, 1 }) == -1,
+                           "datalist reports no slot above the table");
+
+                    const juce::DragAndDropTarget::SourceDetails drop {
+                        payload, &src,
+                        { 5, vpTop.y + 2 * rowH + rowH / 2 - 1 } };
+                    dst.itemDragEnter (drop);
+                    check (dst.dropIndicatorIndexForTest() == 2
+                               && dst.dropActiveForTest(),
+                           "datalist paints the insertion line at the hovered boundary");
+                    dst.itemDropped (drop);
+                    check (droppedIndex == 2 && droppedId == "r1"
+                               && dst.dropIndicatorIndexForTest() == -1
+                               && ! dst.dropActiveForTest(),
+                           "datalist reports the slot and payload on drop, then clears the line");
+                }
+
+                // Edge auto-scroll: the drag image sits still while the list
+                // scrolls under it, so the pointer's DataList-local position
+                // stays put and the insertion line follows the new rows.
+                ebs::DataList scroller;
+                scroller.setShowSearch (false);
+                scroller.setShowViews (false);
+                scroller.setColumns ({ { 1, "Name", 180 } });
+                scroller.setRows (makeRows (12));
+                scroller.setSize (400, 140);
+                scroller.rowsDropped =
+                    [] (const juce::DragAndDropTarget::SourceDetails&, int) {};
+                auto* svp = scroller.viewportForTest();
+                if (svp != nullptr)
+                {
+                    const auto svpTop = scroller.getLocalPoint (svp, juce::Point<int> (0, 0));
+                    const juce::DragAndDropTarget::SourceDetails low {
+                        payload, &src,
+                        { 5, svpTop.y + svp->getHeight() - 4 } };
+                    scroller.itemDragEnter (low);
+                    const int startY = svp->getViewPositionY();
+                    for (int i = 0; i < 4; ++i)
+                        scroller.dropAutoScrollTickForTest();
+                    check (svp->getViewPositionY() > startY,
+                           "datalist auto-scrolls down while a drag rests in the bottom edge zone");
+
+                    const juce::DragAndDropTarget::SourceDetails high {
+                        payload, &src, { 5, svpTop.y + 2 } };
+                    const int lowY = svp->getViewPositionY();
+                    scroller.itemDragMove (high);
+                    for (int i = 0; i < 4; ++i)
+                        scroller.dropAutoScrollTickForTest();
+                    check (svp->getViewPositionY() < lowY,
+                           "datalist auto-scrolls up while a drag rests in the top edge zone");
+
+                    scroller.itemDragExit (high);
+                    const int settledY = svp->getViewPositionY();
+                    for (int i = 0; i < 3; ++i)
+                        scroller.dropAutoScrollTickForTest();
+                    check (svp->getViewPositionY() == settledY
+                               && scroller.dropIndicatorIndexForTest() == -1
+                               && ! scroller.dropActiveForTest(),
+                           "datalist stops scrolling and clears the line when the drag leaves");
+                }
+            }
         }
 
         // === v0.2.0 ColourIds ===============================================

@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.56 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.57 LANGUAGES C CXX)
+
+# v0.93.57: DataList - opt-in drop target (accent insertion line, edge
+# auto-scroll, insertion slot reported in the current visible order) and a
+# multi-row drag payload callback, so a multi-selection can be dropped as one
+# gesture. Adds an empty-state sentence and a current-row highlight callback.
 
 # v0.93.56: DataList - snapshot the multi-selection ids and active row
 # BEFORE setRows replaces the row vector. The old visible pointers were
