@@ -2130,6 +2130,7 @@ int main()
             ebs::IconButton::Shape::enter,
             ebs::IconButton::Shape::info
             , ebs::IconButton::Shape::scissors
+            , ebs::IconButton::Shape::forward
         };
         bool allShapesInk = true;
         for (const auto s : shapes)

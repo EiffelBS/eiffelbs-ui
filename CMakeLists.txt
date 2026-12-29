@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(eiffelbs-ui VERSION 0.93.57 LANGUAGES C CXX)
+project(eiffelbs-ui VERSION 0.93.58 LANGUAGES C CXX)
+
+# v0.93.58: IconButton - Shape::forward, the mirror of rewind (next track).
 
 # v0.93.57: DataList - opt-in drop target (accent insertion line, edge
 # auto-scroll, insertion slot reported in the current visible order) and a

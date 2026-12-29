@@ -145,6 +145,8 @@ public:
      *  star = favourite marker (filled or thin outline, see setFilled),
      *  lock = padlock (host-transport link semantics are app-defined),
      *  rewind = return to start (transport: bar + left-pointing triangle),
+     *  forward = next track (the mirror image: right-pointing triangle then
+     *  the bar on the right - never reuses rewind for the opposite meaning),
      *  copy = two overlapping squares (clipboard). Tab-strip marks:
      *  music, layers, activity (audio over time), chat (speech bubble),
      *  mic, keys (piano) - one per section so navigation reads at
@@ -213,7 +215,10 @@ public:
                         // Circled "i": toggles an inspector / detail panel.
                         info,
                         // Scissors: split a clip at the playhead.
-                        scissors };
+                        scissors,
+                        // Next track: the mirror of rewind. Appended at the end
+                        // so existing shape values never renumber.
+                        forward };
 
     /** JUCE-standard per-instance / theme-level colour hooks. Resolution
      *  order: Component::setColour() override > LookAndFeel::
@@ -310,6 +315,11 @@ public:
         else if (s == Shape::rewind)
         {
             setTooltip ("Back to start");
+            icon = textDim();   // navigation, not the main action
+        }
+        else if (s == Shape::forward)
+        {
+            setTooltip ("Next track");
             icon = textDim();   // navigation, not the main action
         }
         else if (s == Shape::copy)
@@ -589,6 +599,22 @@ public:
             p.addTriangle (c.x + (tri - bar) * 0.5f, c.y - h,
                            c.x + (tri - bar) * 0.5f, c.y + h,
                            c.x - gap - bar, c.y);
+        }
+        else if (s == Shape::forward)
+        {
+            // Transport "next track": the mirror of rewind - a right-pointing
+            // triangle whose vertical edge is on the left, then a bar on the
+            // right, drawn inside the same glyph box.
+            const float bar = iconSide * 0.18f;
+            const float gap = iconSide * 0.12f;
+            const float tri  = iconSide - bar - gap;
+            const float h    = tri * 0.5f;
+            const auto c     = box.getCentre();
+            p.addTriangle (c.x - (tri - bar) * 0.5f, c.y - h,
+                           c.x - (tri - bar) * 0.5f, c.y + h,
+                           c.x + gap + bar, c.y);
+            p.addRectangle (juce::Rectangle<float> (c.x + iconSide * 0.5f - bar,
+                                                    c.y - h, bar, tri));
         }
         else if (s == Shape::sparkle)
         {
